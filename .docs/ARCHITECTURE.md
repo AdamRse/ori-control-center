@@ -1,0 +1,69 @@
+# ARCHITECTURE — OCC
+
+État courant (à maintenir à jour, pas d'historique ; l'historique est dans LOG.md).
+Légende : ✅ en place · ⏳ prévu.
+
+## Cible
+- Prod : Raspberry Pi, Raspberry Pi OS 64 bits (**arm64**). Images multi-arch ou build natif sur le Pi (via `install.sh`).
+- NGINX **de l'hôte** fait le routage/TLS (reverse proxy) → OCC n'expose que des ports sur `127.0.0.1`.
+- MySQL **de l'hôte** en prod (accès conteneur → hôte via `host.docker.internal` / `host-gateway`). En dev : conteneur MySQL Sail.
+
+## Stack
+| Couche | Choix | Raison |
+|---|---|---|
+| Framework | Laravel dernière stable, PHP 8.4+ | demandé |
+| Runtime prod | FrankenPHP (image officielle) | 1 process PHP+statiques, ARM, proxy simple |
+| Dev | Laravel Sail | demandé |
+| Front | Blade + Alpine.js + Tailwind (Vite) | rendu serveur, JS minimal |
+| Graphes | uPlot | ~50 Ko, rapide pour time series |
+| Temps réel | Laravel Reverb (WebSocket) + Echo | push live ; optimisé (voir §Temps réel) |
+| BDD app | MySQL | users, réglages, alertes |
+| Time series | VictoriaMetrics single-node | ~20-50 Mo RAM, PromQL, compression forte |
+| Collecte | node_exporter (scrapé par VM via `-promscrape.config`) | aucun PHP dans la collecte |
+| Docker | docker-socket-proxy (filtré) | OCC jamais root sur l'hôte |
+| Actions hôte | conteneur `host-agent` privilégié, whitelist stricte | systemd, reboot, vcgencmd |
+| Tests | PHPUnit (skeleton Laravel) | pas de dépendance en plus |
+| Cache/session/queue | `database` ou `file` ; queue `sync` par défaut | pas de Redis (RAM) sauf besoin prouvé |
+
+## Conteneurs (prod : `.docker/prod/compose.yml`, projet `occ`)
+- `app` : FrankenPHP + Laravel (HTTP sur 127.0.0.1:${OCC_HTTP_PORT}).
+- `reverb` : même image, `php artisan reverb:start` (127.0.0.1:${OCC_WS_PORT}).
+- `victoriametrics` : rétention `OCC_VM_RETENTION`.
+- `node-exporter` : `pid: host`, rootfs hôte monté RO, collecteurs limités au strict nécessaire.
+- `docker-proxy` : expose l'API Docker filtrée (réseau interne uniquement).
+- `host-agent` : privilégié, réseau interne uniquement, commandes en whitelist.
+- Tous : `mem_limit` explicite, `restart: unless-stopped`, logs avec rotation.
+
+Dev : `.docker/dev/compose.yml` (Sail) via `SAIL_FILES` dans `.env`. Mêmes services + MySQL.
+
+## Flux de données
+- Métriques : node_exporter ← scrape ← VictoriaMetrics ← (PromQL HTTP API) ← `app/Services/Metrics/` (Http client Laravel).
+- Historique : requêtes `query_range` avec `step` adapté à la période (jamais de points bruts sur longues périodes).
+- Live : une seule boucle serveur interroge VM et diffuse via Reverb **uniquement si un client est abonné** ; jamais de queue worker pour ça (`ShouldBroadcastNow`).
+- Actions (Docker/systemd/reboot) : app → docker-proxy / host-agent, protégées par auth + confirmation UI.
+
+## Budget ressources (règles)
+- Pas de process PHP permanent supplémentaire sans justification ; regrouper (ex. boucle live + scheduler).
+- Prod : `config:cache`, `route:cache`, `view:cache`, `event:cache`, OPcache activé, `APP_DEBUG=false`.
+- VM : intervalle de scrape par défaut 15 s ; filtrer les séries inutiles (relabel/collecteurs).
+- Downsampling VM = fonctionnalité Enterprise → rétention unique configurable + agrégation à la requête.
+- Front : assets buildés au build d'image, pas de Node en prod.
+
+## Fonctionnel (périmètre)
+- Monitoring : temp CPU, CPU, RAM, réseau, disques (usage + I/O), uptime, load average.
+- Pi : throttling / sous-tension (vcgencmd).
+- Docker : liste, état, CPU/RAM, start/stop/restart.
+- Services systemd : statut, actions (whitelist).
+- Reboot/shutdown depuis l'UI (confirmation).
+- Alertes sur seuils configurables + notifications.
+- Auth mono-utilisateur (compte créé par commande artisan), pas d'inscription.
+- Rétention de l'historique configurable.
+
+## Dépendances approuvées
+- Composer : `laravel/reverb`, `laravel/sail` (dev), `laravel/pint` (dev).
+- npm : `tailwindcss`, `alpinejs`, `uplot`, `laravel-echo`, `pusher-js`.
+- Images : `dunglas/frankenphp`, `victoriametrics/victoria-metrics`, `prom/node-exporter`, `tecnativa/docker-socket-proxy`, MySQL (dev).
+Toute autre → demander.
+
+## Carte du code
+⏳ À compléter par chaque agent : chemin → rôle (1 ligne). Ex. `app/Services/Metrics/VictoriaMetricsClient.php` → requêtes PromQL.
