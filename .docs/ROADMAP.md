@@ -9,8 +9,8 @@ Règle transverse : tout service ajouté → compose dev **et** prod + `install.
 
 ## 🔄 STEP-01 — Bootstrap dev (Laravel + Sail)
 Objectif : projet Laravel fonctionnel en dev, sans rien installer sur l'hôte.
-- ⬜ L1 Créer Laravel (dernière stable) via conteneur `composer`/`php` éphémère ; `.gitignore`, `.editorconfig`.
-- ⬜ L2 Sail + MySQL : compose dans `.docker/dev/compose.yml`, `SAIL_FILES` dans `.env(.example)` ; corriger les chemins de build relatifs (`../../vendor/laravel/sail/runtimes/...`). Aucun `docker-compose.yml` à la racine.
+- ✅ L1 Créer Laravel (dernière stable) via conteneur `composer`/`php` éphémère ; `.gitignore`, `.editorconfig`.
+- ✅ L2 Sail + MySQL : compose dans `.docker/dev/compose.yml`, `SAIL_FILES` dans `.env(.example)` ; corriger les chemins de build relatifs (`../../vendor/laravel/sail/runtimes/...`). Aucun `docker-compose.yml` à la racine.
 - ⬜ L3 Locale `fr` (APP_LOCALE, timezone Europe/Paris), `lang/fr/` (validation, auth, pagination, passwords) traduits à la main.
 - ⬜ L4 Script `composer check` (pint --test, phpunit --no-progress, npm run build) ; `config/occ.php` vide prêt ; variables `OCC_*` dans `.env.example`.
 - ⬜ L5 README : commandes dev (up, down, artisan, npm, check). Alias `sail` conseillé. + ARCHITECTURE/LOG.
