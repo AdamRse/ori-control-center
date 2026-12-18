@@ -7,13 +7,13 @@ Règle transverse : tout service ajouté → compose dev **et** prod + `install.
 
 ---
 
-## 🔄 STEP-01 — Bootstrap dev (Laravel + Sail)
+## ✅ STEP-01 — Bootstrap dev (Laravel + Sail)
 Objectif : projet Laravel fonctionnel en dev, sans rien installer sur l'hôte.
 - ✅ L1 Créer Laravel (dernière stable) via conteneur `composer`/`php` éphémère ; `.gitignore`, `.editorconfig`.
 - ✅ L2 Sail + MySQL : compose dans `.docker/dev/compose.yml`, `SAIL_FILES` dans `.env(.example)` ; corriger les chemins de build relatifs (`../../vendor/laravel/sail/runtimes/...`). Aucun `docker-compose.yml` à la racine.
 - ✅ L3 Locale `fr` (APP_LOCALE, timezone Europe/Paris), `lang/fr/` (validation, auth, pagination, passwords) traduits à la main.
 - ✅ L4 Script `composer check` (pint --test, phpunit --no-progress, npm run build) ; `config/occ.php` vide prêt ; variables `OCC_*` dans `.env.example`.
-- ⬜ L5 README : commandes dev (up, down, artisan, npm, check). Alias `sail` conseillé. + ARCHITECTURE/LOG.
+- ✅ L5 README : commandes dev (up, down, artisan, npm, check). Alias `sail` conseillé. + ARCHITECTURE/LOG.
 Plan : `.docs/plans/STEP-01.md` (PHP 8.4 ; MySQL prod via `network_mode: host`).
 Test : `sail up -d` → page d'accueil sur `http://localhost`.
 
@@ -38,7 +38,7 @@ Dépend : 02.
 Objectif : déployer sur le Pi dès maintenant ; `git pull && ./install.sh` = install ou mise à jour.
 - ⬜ L1 `.docker/prod/Dockerfile` multi-stage (composer --no-dev, npm build, runtime FrankenPHP arm64, OPcache, user non-root).
 - ⬜ L2 `.docker/prod/compose.yml` (projet `occ`) : `app` sur `127.0.0.1:${OCC_HTTP_PORT}`, healthcheck `/up`, logs rotatifs, `mem_limit`.
-- ⬜ L3 Accès MySQL hôte depuis le conteneur (`host-gateway` vs `network_mode: host` : décider) ; doc des prérequis MySQL (base, user, bind-address).
+- ⬜ L3 Accès MySQL hôte : **décidé `network_mode: host`** (STEP-01, `DB_HOST=127.0.0.1`, services écoutent eux-mêmes sur 127.0.0.1) ; doc des prérequis MySQL (base, user, bind-address).
 - ⬜ L4 `install.sh` idempotent : vérifs (docker, compose, arch), `.env` prod depuis `.env.example` si absent (APP_KEY, demande des valeurs), build, `up -d`, `migrate --force`, caches `optimize`, proposer `occ:user` si aucun user, nettoyage images orphelines. Sortie concise.
 - ⬜ L5 `.docker/nginx/occ.conf.example` (proxy HTTP + emplacement WebSocket prévu) ; README section Production.
 Dépend : 03.

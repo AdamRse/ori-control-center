@@ -12,3 +12,9 @@ Format :
 ```
 
 <!-- entrées ci-dessous -->
+
+## STEP-01 — Bootstrap dev (2026-12-18, branche step-01-bootstrap)
+- Fait : Laravel 13 (PHP 8.4) + Sail/MySQL dans `.docker/dev/`, locale fr, `composer check`, `config/occ.php` vide, `.env.example` complet (OCC_* prévus en commentaire).
+- Fichiers clés : `.docker/dev/compose.yml` → stack dev ; `.docker/dev/.env` → symlink vers `.env` (indispensable à l'interpolation compose) ; `lang/fr/` ; `tests/Feature/LocaleTest.php`.
+- Choix : PHP 8.4 (dev + prod FrankenPHP `php8.4`) ; prod MySQL via `network_mode: host` (choix utilisateur) ; tests en SQLite mémoire ; queue `sync`.
+- Pièges / TODO suivants : skeleton `AGENTS.md`/`CLAUDE.md`/README Laravel volontairement non copiés. Le `.env` local peut changer les ports (`APP_PORT`, `VITE_PORT`, `FORWARD_DB_PORT`) si conflit ; STEP-02 : `vite.config.js` doit lire `VITE_PORT` et nettoyer les deps npm du skeleton. STEP-04 : avec `network_mode: host`, FrankenPHP doit écouter `127.0.0.1:${OCC_HTTP_PORT}` lui-même.
