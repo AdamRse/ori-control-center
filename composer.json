@@ -1,9 +1,13 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/laravel",
+    "name": "adamrse/ori-control-center",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
+    "description": "Ori Control Center: Raspberry Pi monitoring and control dashboard.",
+    "keywords": [
+        "laravel",
+        "raspberry-pi",
+        "monitoring"
+    ],
     "license": "MIT",
     "require": {
         "php": "^8.3",
@@ -48,6 +52,12 @@
         "test": [
             "@php artisan config:clear --ansi @no_additional_args",
             "@php artisan test"
+        ],
+        "check": [
+            "@php vendor/bin/pint --test",
+            "@php artisan config:clear --ansi",
+            "@php vendor/bin/phpunit --no-progress",
+            "npm run build"
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
