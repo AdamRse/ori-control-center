@@ -6,14 +6,14 @@ Légende : ✅ en place · ⏳ prévu.
 ## Cible
 - Prod : Raspberry Pi, Raspberry Pi OS 64 bits (**arm64**). Images multi-arch ou build natif sur le Pi (via `install.sh`).
 - NGINX **de l'hôte** fait le routage/TLS (reverse proxy) → OCC n'expose que des ports sur `127.0.0.1`.
-- MySQL **de l'hôte** en prod (accès conteneur → hôte via `host.docker.internal` / `host-gateway`). En dev : conteneur MySQL Sail.
+- MySQL **de l'hôte** en prod : conteneurs en `network_mode: host`, `DB_HOST=127.0.0.1` (MySQL garde `bind-address=127.0.0.1`). Conséquence : chaque service écoute lui-même sur `127.0.0.1:<port>` (pas de `ports:`), communication inter-services via `127.0.0.1`. En dev : conteneur MySQL Sail (réseau bridge).
 
 ## Stack
 | Couche | Choix | Raison |
 |---|---|---|
-| Framework | Laravel dernière stable, PHP 8.4+ | demandé |
+| Framework | ✅ Laravel 13, PHP 8.4 (`config.platform.php` = 8.4.0) | demandé ; 8.4 = images/extensions arm64 matures |
 | Runtime prod | FrankenPHP (image officielle) | 1 process PHP+statiques, ARM, proxy simple |
-| Dev | Laravel Sail | demandé |
+| Dev | ✅ Laravel Sail (runtime 8.4) + MySQL 8.4 | demandé |
 | Front | Blade + Alpine.js + Tailwind (Vite) | Blade = structure ; UI dynamique en JS modulaire séparé (voir AGENTS §Front/UI) |
 | Graphes | uPlot | ~50 Ko, rapide pour time series |
 | Temps réel | Laravel Reverb (WebSocket) + Echo | push live ; optimisé (voir §Temps réel) |
@@ -22,8 +22,8 @@ Légende : ✅ en place · ⏳ prévu.
 | Collecte | node_exporter (scrapé par VM via `-promscrape.config`) | aucun PHP dans la collecte |
 | Docker | docker-socket-proxy (filtré) | OCC jamais root sur l'hôte |
 | Actions hôte | conteneur `host-agent` privilégié, whitelist stricte | systemd, reboot, vcgencmd |
-| Tests | PHPUnit (skeleton Laravel) | pas de dépendance en plus |
-| Cache/session/queue | `database` ou `file` ; queue `sync` par défaut | pas de Redis (RAM) sauf besoin prouvé |
+| Tests | ✅ PHPUnit, SQLite `:memory:` (phpunit.xml) | rapide, ne dépend pas du conteneur MySQL |
+| Cache/session/queue | ✅ cache/session `database`, queue `sync` | pas de Redis (RAM) sauf besoin prouvé |
 
 ## Conteneurs (prod : `.docker/prod/compose.yml`, projet `occ`)
 - `app` : FrankenPHP + Laravel (HTTP sur 127.0.0.1:${OCC_HTTP_PORT}).
@@ -34,7 +34,7 @@ Légende : ✅ en place · ⏳ prévu.
 - `host-agent` : privilégié, réseau interne uniquement, commandes en whitelist.
 - Tous : `mem_limit` explicite, `restart: unless-stopped`, logs avec rotation.
 
-Dev : `.docker/dev/compose.yml` (Sail) via `SAIL_FILES` dans `.env`. Mêmes services + MySQL.
+Dev ✅ : `.docker/dev/compose.yml` (Sail, projet `occ-dev`) via `SAIL_FILES` dans `.env` ; `.docker/dev/.env` → lien vers `../../.env` (compose lit le `.env` du dossier du fichier compose). Mêmes services + MySQL.
 
 ## Flux de données
 - Métriques : node_exporter ← scrape ← VictoriaMetrics ← (PromQL HTTP API) ← `app/Services/Metrics/` (Http client Laravel).
@@ -60,10 +60,17 @@ Dev : `.docker/dev/compose.yml` (Sail) via `SAIL_FILES` dans `.env`. Mêmes serv
 - Rétention de l'historique configurable.
 
 ## Dépendances approuvées
-- Composer : `laravel/reverb`, `laravel/sail` (dev), `laravel/pint` (dev).
-- npm : `tailwindcss`, `alpinejs`, `uplot`, `laravel-echo`, `pusher-js`.
+- Composer : `laravel/reverb`, `laravel/sail` (dev), `laravel/pint` (dev) + deps du skeleton (`laravel/tinker`, dev : faker, pail, pao, mockery, collision, phpunit).
+- npm : `tailwindcss`, `alpinejs`, `uplot`, `laravel-echo`, `pusher-js` (+ outillage du skeleton : `vite`, `laravel-vite-plugin`, `@tailwindcss/vite` ; `concurrently`, `@laravel/multiplex` à retirer en STEP-02).
 - Images : `dunglas/frankenphp`, `victoriametrics/victoria-metrics`, `prom/node-exporter`, `tecnativa/docker-socket-proxy`, MySQL (dev).
 Toute autre → demander.
 
+## Locale
+✅ `fr` par défaut (`config/app.php`, `APP_LOCALE`), fallback `en`, timezone `APP_TIMEZONE=Europe/Paris`, faker `fr_FR`. Traductions framework : `lang/fr/`.
+
 ## Carte du code
-⏳ À compléter par chaque agent : chemin → rôle (1 ligne). Ex. `app/Services/Metrics/VictoriaMetricsClient.php` → requêtes PromQL.
+Chaque agent complète : chemin → rôle (1 ligne).
+- `.docker/dev/compose.yml` → stack Sail (app + MySQL).
+- `config/occ.php` → réglages OCC (`OCC_*`), vide pour l'instant ; variables prévues commentées dans `.env.example`.
+- `lang/fr/` → traductions framework (auth, pagination, passwords, validation).
+- `composer.json` script `check` → pint --test, config:clear, phpunit, npm run build.
