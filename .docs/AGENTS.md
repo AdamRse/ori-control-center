@@ -20,6 +20,17 @@ Ne scanne pas le code en entier : cible les fichiers indiqués dans ARCHITECTURE
 - **Pas d'over-engineering** : peser pour/contre, trancher et justifier. Pas de généricité spéculative. Doute critique → demander.
 - **Performance** : cible = Pi avec peu de RAM et déjà chargé. Chaque process, requête, conteneur et dépendance doit se justifier (voir ARCHITECTURE §Budget).
 
+## Front / UI
+- **Propositions de design** : route `/designs` (index auto des propositions). Sur demande de l'utilisateur uniquement, créer une proposition `resources/views/designs/<AAAA-MM-JJ>-<slug>/` avec **≥ 6 variantes** (`v1`…`v6`+). Chaque variante est pensée pour écran large, tablette **et** smartphone ; la page de la proposition affiche chaque variante dans 3 cadres (`iframe` 1440 / 820 / 390 px) + lien plein écran. Données fictives, aucun appel backend. **Ne jamais supprimer ni modifier** une proposition existante : on en ajoute.
+- **Repères dans les vues** : au-dessus de chaque section/bloc d'une vue ou d'un composant, un commentaire Blade court (`{{-- Header: hostname + logout --}}`), non rendu. But : l'utilisateur retrouve vite ce qu'il veut modifier.
+- **Thème** : clair / sombre / système, **système par défaut** ; choix persisté (`localStorage`). Tailwind `dark:` en stratégie classe ; script anti-flash inline minimal dans `<head>` (seule exception au JS inline), suivi des changements `prefers-color-scheme` en mode système.
+- **Dynamique & temps réel** : l'UI est pilotée par JS au maximum (mises à jour sans rechargement, actions en `fetch`, retours immédiats). Privilégier le temps réel (Reverb/Echo) plutôt que le polling ; repli propre si WS coupé.
+- **JS séparé et modulaire** : aucun `<script>` ni logique dans le HTML (hors anti-flash thème). Blade = structure + attributs (`x-data="cpuTile"`, `data-module="dashboard"`). Code dans `resources/js/` :
+  - `app.js` : point d'entrée, bootstrap uniquement ;
+  - `core/` : briques partagées (theme, http, echo, format FR) ;
+  - `components/` : composants Alpine (`Alpine.data`), 1 fichier = 1 composant ;
+  - `pages/` : logique par page, chargée paresseusement via `import()` selon `data-module`.
+
 ## Workflow (strict, dans l'ordre)
 1. **Lire** les fichiers ci-dessus.
 2. **Analyser** l'étape demandée.

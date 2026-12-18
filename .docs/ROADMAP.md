@@ -18,10 +18,12 @@ Test : `sail up -d` → page d'accueil sur `http://localhost`.
 
 ## ⬜ STEP-02 — Shell UI
 Objectif : layout de l'app, design system minimal.
-- ⬜ L1 Tailwind + Alpine via Vite (supprimer le superflu du skeleton).
-- ⬜ L2 Layout Blade : sidebar (Tableau de bord, Docker, Services, Alertes, Réglages), header (hostname, déconnexion), thème sombre, responsive mobile.
-- ⬜ L3 Composants Blade : `card`, `stat` (valeur + unité + niveau ok/warn/crit), `badge`, `button`, `modal-confirm` (Alpine).
-- ⬜ L4 Page `/` tableau de bord vide (placeholders) + pages vides des menus.
+- ⬜ L1 Tailwind + Alpine via Vite (supprimer le superflu du skeleton) ; arborescence JS `resources/js/{core,components,pages}` + chargement paresseux par `data-module`.
+- ⬜ L2 Thème clair/sombre/système (défaut système, persisté `localStorage`, anti-flash, sélecteur dans le header).
+- ⬜ L3 Layout Blade : sidebar (Tableau de bord, Docker, Services, Alertes, Réglages), header (hostname, déconnexion, thème), responsive mobile/tablette.
+- ⬜ L4 Composants Blade : `card`, `stat` (valeur + unité + niveau ok/warn/crit), `badge`, `button`, `modal-confirm` (Alpine).
+- ⬜ L5 Page `/` tableau de bord vide (placeholders) + pages vides des menus.
+- ⬜ L6 Route `/designs` : index auto des propositions + visionneuse 3 cadres (large/tablette/mobile) ; aucune proposition créée sans demande.
 Dépend : 01.
 
 ## ⬜ STEP-03 — Authentification mono-utilisateur

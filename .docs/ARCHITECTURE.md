@@ -14,7 +14,7 @@ Légende : ✅ en place · ⏳ prévu.
 | Framework | Laravel dernière stable, PHP 8.4+ | demandé |
 | Runtime prod | FrankenPHP (image officielle) | 1 process PHP+statiques, ARM, proxy simple |
 | Dev | Laravel Sail | demandé |
-| Front | Blade + Alpine.js + Tailwind (Vite) | rendu serveur, JS minimal |
+| Front | Blade + Alpine.js + Tailwind (Vite) | Blade = structure ; UI dynamique en JS modulaire séparé (voir AGENTS §Front/UI) |
 | Graphes | uPlot | ~50 Ko, rapide pour time series |
 | Temps réel | Laravel Reverb (WebSocket) + Echo | push live ; optimisé (voir §Temps réel) |
 | BDD app | MySQL | users, réglages, alertes |
