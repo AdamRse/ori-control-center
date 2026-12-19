@@ -53,7 +53,7 @@ Dépend : 03.
 Objectif : métriques hôte stockées et lisibles depuis Laravel.
 - ✅ L1 Services `victoriametrics` (rétention `OCC_VM_RETENTION`, `-promscrape.config`) et `node-exporter` (`pid: host`, rootfs RO, collecteurs limités : cpu, meminfo, loadavg, netdev, filesystem, diskstats, hwmon, thermal_zone, stat, time) dans dev + prod ; `.docker/victoriametrics/scrape.yml` (15 s, relabel pour filtrer interfaces/fs virtuels).
 - ✅ L2 `app/Services/Metrics/VictoriaMetricsClient` (query, query_range, timeout court, erreurs gérées).
-- ⬜ L3 Catalogue des métriques (PromQL centralisées) : CPU %, temp CPU, RAM, swap, réseau rx/tx, disques usage + I/O, load, uptime ; méthode `snapshot()` (1 requête groupée si possible) et `range(metric, period)` avec `step` auto.
+- ✅ L3 Catalogue des métriques (PromQL centralisées) : CPU %, temp CPU, RAM, swap, réseau rx/tx, disques usage + I/O, load, uptime ; méthode `snapshot()` (1 requête groupée si possible) et `range(metric, period)` avec `step` auto.
 - ⬜ L4 Tests unitaires (`Http::fake`).
 Plan : `.docs/plans/STEP-05.md` (dev = PC x86, prod = Pi : mêmes services, PromQL compatibles ; rétention 1 an).
 Dépend : 04.
