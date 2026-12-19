@@ -21,7 +21,7 @@ Légende : ✅ en place · ⏳ prévu.
 | Time series | ✅ VictoriaMetrics single-node v1.158.0 | ~20-50 Mo RAM, PromQL, compression forte |
 | Collecte | ✅ node_exporter v1.13.1 (scrapé par VM via `-promscrape.config`) | aucun PHP dans la collecte |
 | Docker | docker-socket-proxy (filtré) | OCC jamais root sur l'hôte |
-| Actions hôte | conteneur `host-agent` privilégié, whitelist stricte | systemd, reboot, vcgencmd |
+| Actions hôte | ✅ conteneur `host-agent` : script PHP autonome (image `occ/app`), privilégié, socket Unix + jeton, whitelist | aucune image/dépendance en plus, ~15-25 Mo, aucune surface réseau |
 | Tests | ✅ PHPUnit, SQLite `:memory:` (phpunit.xml) | rapide, ne dépend pas du conteneur MySQL |
 | Cache/session/queue | ✅ cache/session `database`, queue `sync` | pas de Redis (RAM) sauf besoin prouvé |
 
@@ -32,7 +32,7 @@ Légende : ✅ en place · ⏳ prévu.
 - ✅ `victoriametrics` : 127.0.0.1:${OCC_VM_PORT} (8428), rétention `OCC_VM_RETENTION` (1y), volume `occ-vm`, `read_only`, ~45 Mo (`mem_limit` 128m).
 - ✅ `node-exporter` : 127.0.0.1:${OCC_NODE_EXPORTER_PORT} (9100), réseau + `pid` hôte, rootfs RO, collecteurs `cpu meminfo loadavg stat netdev filesystem diskstats hwmon thermal_zone` (filtres fs/interfaces/disques virtuels), ~8 Mo (`mem_limit` 32m).
 - `docker-proxy` : expose l'API Docker filtrée (réseau interne uniquement).
-- `host-agent` : privilégié, réseau interne uniquement, commandes en whitelist.
+- ✅ `host-agent` : même image, `entrypoint` = `php /opt/occ/agent.php` (fichier monté depuis `.docker/host-agent/`, pas d'`artisan optimize`), `user: root`, `privileged`, `pid: host`, **`network_mode: none`** ; écoute `/run/occ-agent/agent.sock` (volume `occ-agent`, monté aussi dans `app` et `live`), `0600` au propriétaire `OCC_UID` ; jeton `OCC_AGENT_TOKEN` ; ~15-25 Mo (`mem_limit` 48m).
 - Tous : `mem_limit` explicite, `restart: unless-stopped`, logs avec rotation.
 
 Image ✅ (`.docker/prod/Dockerfile`, contexte = racine, ignore = `Dockerfile.dockerignore`) : stages `base` (pdo_mysql, pcntl) → `vendor` (Composer via `install-php-extensions @composer`, `--no-dev`) → `assets` (Node via `apk`, `npm ci && build`) → `runtime` (OPcache sans `validate_timestamps`, user `occ` à l'UID hôte `OCC_UID`, label `occ.app=occ` pour le prune). Aucune image autre que `dunglas/frankenphp`.
@@ -52,6 +52,8 @@ Dev ✅ : `.docker/dev/compose.yml` (Sail, projet `occ-dev`) via `SAIL_FILES` da
 - Dashboard ✅ : 1er rendu serveur (`Dashboard::data()` → `snapshot()`, formatage FR `MetricFormat`, niveaux `Metric::level()` selon `occ.thresholds`) ; VM KO → page rendue avec « — » + bandeau. Puis JS : `GET /metrics/sparklines` (1 requête VM `union` en `query_range`, 1 h / 60 s, cache 60 s) et `GET /metrics/{metric}?period=` (cache = 1 step, borné 15 s–1 h ; 503 JSON si VM KO, jamais mis en cache).
 - Live ✅ : `occ:live` toutes les `occ.live.interval` s (`OCC_LIVE_INTERVAL`, 15) → `ReverbChannels::occupied('private-metrics')` (API HTTP Pusher de Reverb, locale) → si occupé seulement : `Dashboard::live()` (1 requête VM) → `MetricsUpdated` (`ShouldBroadcastNow`, pas de queue) sur le canal privé `metrics`. Payload ~1,5 Ko : valeurs brutes (`values`, `tiles[].raw`) + tuiles/système/stockage **déjà formatés** (pas de seuils en JS). Erreurs VM/Reverb : loguées au changement d'état seulement. SIGTERM propre (pcntl).
 - Front live : config injectée à l'exécution (`<meta name="occ-live">` : clé, port client `OCC_WS_CLIENT_PORT` — vide = même origine via NGINX —, délai `OCC_LIVE_HIDDEN_TIMEOUT`), pas de `VITE_*` (assets buildés sans `.env`). Onglet caché → WS fermé après le délai → plus d'abonné → la boucle n'interroge plus VM.
+- Hôte ✅ : `HostAgentClient` (HTTP/1.0 sur le socket via `CURLOPT_UNIX_SOCKET_PATH`, timeout 5 s, sans jeton = indisponible sans requête) → agent : jeton vérifié (`hash_equals`) **avant** le routage, routes en liste blanche (`GET /info`, `GET /status`), commandes = argv fixes (`Agent::COMMANDS`) lancées sans shell via `nsenter -t 1 -m --` (binaires et fichiers **de l'hôte** ; PHP résout `/proc/1/root` vers le `/` du conteneur, d'où `cat` via nsenter), timeout 2 s, sortie ≤ 64 Ko ; 1 requête à la fois. Logs agent (stderr) : refus, échecs de commande au changement d'état.
+- Carte « Raspberry Pi » ✅ : `RaspberryPi::card()` (info modèle/OS/noyau en cache 1 h, échecs non cachés) au 1er rendu ; `status()` (throttling décodé FR + temp SoC) ajouté au payload live (`pi`) → 1 appel agent par tick, seulement si un dashboard écoute.
 - Actions (Docker/systemd/reboot) : app → docker-proxy / host-agent, protégées par auth + confirmation UI.
 
 ## Budget ressources (règles)
@@ -119,4 +121,6 @@ Chaque agent complète : chemin → rôle (1 ligne).
 - `resources/views/components/metric-tile.blade.php` (tuile + SVG `data-sparkline`, `data-metric` pour le live) ; `resources/js/pages/dashboard.js` (`drawSparkline`) ; `resources/js/components/historyChart.js` (uPlot, état hors proxy Alpine).
 - `app/Console/Commands/OccLive.php` → boucle live ; `app/Events/MetricsUpdated.php` → évènement diffusé (`CHANNEL`) ; `app/Services/Live/ReverbChannels.php` → occupation d'un canal ; `Dashboard::live()` → payload ; `routes/channels.php` → autorisation du canal `metrics`.
 - `config/broadcasting.php` → connexion `reverb` (défauts prod : `127.0.0.1:OCC_WS_PORT` http, timeout 3 s ; dev : `REVERB_HOST=reverb`) ; serveur Reverb configuré par `config` du paquet (non publiée) + options CLI du compose ; `config/occ.php` `live` (interval, hidden_timeout, client_port).
+- `.docker/host-agent/agent.php` → host-agent (classe `Occ\HostAgent\Agent` : routes `ROUTES`, commandes `COMMANDS` ; `run()` exécution avec timeout ; `serve()` boucle socket) ; testé par `tests/Unit/HostAgent/AgentTest.php` (fichier inclus).
+- `app/Services/Host/` → `HostAgentClient` (`get(path)`, erreurs → `HostAgentUnavailableException`), `RaspberryPi` (carte, `power()` décodage des bits `get_throttled`) ; config `occ.host_agent`.
 - `install.sh` → install/mise à jour prod (`.env` interactif, build, migrate, up, `occ:user --if-missing`, prune).
