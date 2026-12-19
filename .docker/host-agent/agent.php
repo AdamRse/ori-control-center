@@ -7,7 +7,7 @@
  | - Minimal HTTP/1.0: "Authorization: Bearer <OCC_AGENT_TOKEN>" checked before anything else.
  | - Whitelisted routes only; host commands are fixed argv lists (never a shell), run in the host
  |   mount namespace (nsenter -t 1 -m) with a timeout.
- | Env: OCC_AGENT_TOKEN (required), OCC_AGENT_SOCKET, OCC_AGENT_SOCKET_UID, OCC_AGENT_HOST_ROOT.
+ | Env: OCC_AGENT_TOKEN (required), OCC_AGENT_SOCKET, OCC_AGENT_SOCKET_UID.
  */
 
 declare(strict_types=1);
@@ -19,22 +19,30 @@ use Closure;
 final class Agent
 {
     /** Whitelist: "METHOD /path" => handler method. Nothing else is reachable. */
-    private const ROUTES = [];
+    private const ROUTES = [
+        'GET /info' => 'info',
+        'GET /status' => 'status',
+    ];
 
     /** Host commands (fixed argv, run by the runner in the host mount namespace). */
-    public const COMMANDS = [];
+    public const COMMANDS = [
+        'throttled' => ['vcgencmd', 'get_throttled'],
+        'temp' => ['vcgencmd', 'measure_temp'],
+        // Host files are read in the host namespace too: PHP would resolve /proc/1/root to the container's /.
+        // Absolute devicetree path: /proc/device-tree is a symlink.
+        'model' => ['cat', '/sys/firmware/devicetree/base/model'],
+        'os' => ['cat', '/etc/os-release'],
+    ];
 
     /** @var array<string, bool> Failing commands: logged once until they succeed again. */
     private array $failing = [];
 
     /**
-     * @param  string  $hostRoot  host filesystem seen from the container (/proc/1/root with pid: host)
      * @param  Closure(list<string>): ?string  $runner  runs a host command, stdout or null on failure
      * @param  Closure(string): void  $log
      */
     public function __construct(
         private readonly string $token,
-        private readonly string $hostRoot,
         private readonly Closure $runner,
         private readonly Closure $log,
     ) {}
@@ -71,6 +79,37 @@ final class Agent
         return [200, $this->{$handler}()];
     }
 
+    /**
+     * Static host description. model: Raspberry Pi devicetree model (null elsewhere, e.g. x86).
+     *
+     * @return array{model: ?string, os: ?string, kernel: string, arch: string}
+     */
+    private function info(): array
+    {
+        $model = rtrim((string) $this->command('model'), "\0\r\n\t ");
+        preg_match('/^PRETTY_NAME="?([^"\n]*)"?$/m', (string) $this->command('os'), $os);
+
+        return [
+            'model' => $model === '' ? null : $model,
+            'os' => ($os[1] ?? '') === '' ? null : $os[1],
+            'kernel' => php_uname('r'), // Shared with the host.
+            'arch' => php_uname('m'),
+        ];
+    }
+
+    /**
+     * Firmware state (vcgencmd): throttled bit field (e.g. 0x50005) and SoC temperature in °C; null if unavailable.
+     *
+     * @return array{throttled: ?int, temp: ?float}
+     */
+    private function status(): array
+    {
+        $throttled = preg_match('/throttled=0x([0-9a-f]+)/i', (string) $this->command('throttled'), $m) ? hexdec($m[1]) : null;
+        $temp = preg_match("/temp=(-?[\d.]+)'C/", (string) $this->command('temp'), $t) ? (float) $t[1] : null;
+
+        return ['throttled' => is_int($throttled) ? $throttled : null, 'temp' => $temp];
+    }
+
     /** Runs a whitelisted host command; failures are logged on state change only. */
     private function command(string $name): ?string
     {
@@ -82,14 +121,6 @@ final class Agent
         $this->failing[$name] = $output === null;
 
         return $output;
-    }
-
-    /** Reads a small host file (trailing NUL/whitespace removed), null if missing. */
-    private function hostFile(string $path): ?string
-    {
-        $content = @file_get_contents($this->hostRoot.$path, length: 65536);
-
-        return $content === false ? null : rtrim($content, "\0\r\n\t ");
     }
 }
 
@@ -146,7 +177,6 @@ function serve(): int
 
     $agent = new Agent(
         $token,
-        getenv('OCC_AGENT_HOST_ROOT') ?: '/proc/1/root',
         static fn (array $argv) => run(['nsenter', '-t', '1', '-m', '--', ...$argv]),
         $log,
     );

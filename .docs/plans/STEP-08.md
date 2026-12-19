@@ -9,8 +9,8 @@ Branche : `step-08-host-agent`.
 - Fraîcheur : throttling + temp SoC dans le payload live (`occ:live`) ; modèle/OS/noyau en cache 1 h.
 
 ## Décisions (agent)
-- Conteneur `host-agent` : `network_mode: none`, `pid: host`, `privileged` (accès `/dev/vchiq|vcio` de l'hôte, systemd en STEP-09), `user: root`, `mem_limit` 32m (dev 48m).
-- Commandes hôte via `nsenter -t 1 -m --` (binaire de l'hôte, ex. `vcgencmd`), argv sans shell, timeout 2 s, sortie bornée. Fichiers hôte lus via `/proc/1/root` (modèle devicetree, `os-release`) ; noyau = `php_uname` (noyau partagé).
+- Conteneur `host-agent` : `network_mode: none`, `pid: host`, `privileged` (accès `/dev/vchiq|vcio` de l'hôte, systemd en STEP-09), `user: root`, `mem_limit` 48m (~15-25 Mo mesurés).
+- Commandes hôte via `nsenter -t 1 -m --` (binaire de l'hôte, ex. `vcgencmd`), argv sans shell, timeout 2 s, sortie bornée. Fichiers hôte lus aussi via `nsenter … cat` (PHP résout `/proc/1/root` vers le `/` du conteneur) ; noyau = `php_uname` (noyau partagé).
 - Protocole : HTTP/1.0 minimal (compatible client Http Laravel via `CURLOPT_UNIX_SOCKET_PATH`), routes en liste blanche `GET /info`, `GET /status` ; token vérifié avant la route ; socket `0600` au propriétaire `OCC_AGENT_SOCKET_UID`.
 - Logs (stderr) : démarrage, refus (401/404), échecs de commande au changement d'état seulement.
 - App : sans token configuré → agent considéré indisponible sans requête (tests : `OCC_AGENT_TOKEN` vide dans phpunit.xml).

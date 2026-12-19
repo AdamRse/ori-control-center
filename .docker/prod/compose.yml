@@ -100,7 +100,7 @@ services:
             - app
         restart: unless-stopped
         logging: *logging
-        mem_limit: 32m
+        mem_limit: 48m
 
     # Time series store. Scrapes node-exporter itself (-promscrape.config), no extra agent.
     victoriametrics:
