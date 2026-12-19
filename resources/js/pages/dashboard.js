@@ -1,18 +1,80 @@
-// Dashboard: draws the tile sparklines (last hour) from GET /metrics/sparklines.
+// Dashboard: tile sparklines (last hour, GET /metrics/sparklines) + live updates (Reverb, see core/live.js).
+// Each live payload (Dashboard::live()) is also re-dispatched as 'metrics:live' for the history chart.
 import { getJson } from '../core/http';
+import { listen } from '../core/live';
 
-export default async function dashboard(root) {
-    let sparklines;
+const SPARKLINE_SECONDS = 3600;
 
-    try {
-        sparklines = await getJson(root.dataset.sparklinesUrl);
-    } catch {
-        return; // Tiles keep their server-rendered values, without curve.
+export default function dashboard(root) {
+    let sparklines = {};
+
+    const drawAll = () => {
+        for (const [metric, points] of Object.entries(sparklines)) {
+            const svg = root.querySelector(`[data-metric="${metric}"] [data-sparkline]`);
+            if (svg) drawSparkline(svg, points);
+        }
+    };
+
+    const loadSparklines = async () => {
+        try {
+            sparklines = await getJson(root.dataset.sparklinesUrl);
+            drawAll();
+        } catch {
+            // Tiles keep their values, without curve (or with the live points received so far).
+        }
+    };
+
+    listen('metrics', 'metrics.updated', (payload) => {
+        update(root, payload);
+        appendSparklines(sparklines, payload);
+        drawAll();
+        document.dispatchEvent(new CustomEvent('metrics:live', { detail: payload }));
+    });
+    document.addEventListener('live:resync', loadSparklines);
+
+    loadSparklines();
+}
+
+// Server-formatted values of a live payload → tiles, system line, storage bars, "unavailable" banner.
+function update(root, { available, tiles, system, disks }) {
+    root.querySelector('[data-unavailable]').hidden = available;
+
+    for (const tile of tiles) {
+        const el = root.querySelector(`[data-metric="${tile.metric}"]`);
+        if (!el) continue;
+
+        el.dataset.level = tile.level;
+        el.querySelector('[data-value]').textContent = tile.value;
+        el.querySelector('[data-unit]').textContent = tile.unit;
+        el.querySelector('[data-sub]').textContent = tile.sub;
     }
 
-    for (const [metric, points] of Object.entries(sparklines)) {
-        const svg = root.querySelector(`[data-metric="${metric}"] [data-sparkline]`);
-        if (svg) drawSparkline(svg, points);
+    for (const [key, value] of Object.entries(system)) {
+        const el = root.querySelector(`[data-system="${key}"]`);
+        if (el) el.textContent = value;
+    }
+
+    // Known mountpoints only (a new mount shows up on the next page load).
+    for (const disk of disks) {
+        const el = root.querySelector(`[data-mount="${CSS.escape(disk.mount)}"]`);
+        if (!el) continue;
+
+        el.dataset.level = disk.level;
+        el.querySelector('[data-value]').textContent = disk.value;
+        el.querySelector('[data-bar]').style.width = `${disk.percent}%`;
+    }
+}
+
+// Adds the live point of each tile and drops points older than one hour.
+function appendSparklines(sparklines, { ts, available, tiles }) {
+    if (!available) return;
+
+    for (const { metric, raw } of tiles) {
+        const points = (sparklines[metric] ??= []);
+        if (points.length && points.at(-1)[0] >= ts) continue;
+
+        points.push([ts, raw]);
+        while (points[0][0] < ts - SPARKLINE_SECONDS) points.shift();
     }
 }
 

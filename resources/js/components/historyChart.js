@@ -1,9 +1,12 @@
 // History chart of the dashboard: domain tabs × period, uPlot loaded lazily when the card becomes visible.
+// Live: 'metrics:live' payloads (pages/dashboard.js) add a point in the 1h period; 'live:resync' reloads after a gap.
 // Config (data-*): charts = { key: { label, series: [{ metric, label, unit, color }] } }, periods = { value: label }, url = /metrics.
 import { formatTimestamp, formatValue } from '../core/format';
 import { getJson } from '../core/http';
 
 const KEYS = { chart: 'occ-history-chart', period: 'occ-history-period' };
+const LIVE_PERIOD = '1h';
+const LIVE_SECONDS = 3600;
 const AXIS_DATE_STYLE = { '1h': 'time', '6h': 'time', '24h': 'time', '7d': 'day', '30d': 'date', '1y': 'month' };
 
 function stored(key, allowed, fallback) {
@@ -51,6 +54,8 @@ export default () => {
     let data = null;
     let bounds = null;
     let request = null;
+    let loaded = null; // "chart:period" of the data currently shown.
+    let listeners = {};
 
     return {
         charts: {},
@@ -76,11 +81,15 @@ export default () => {
 
             new ResizeObserver(() => plot?.setSize(this.size())).observe(this.$refs.plot);
             new MutationObserver(() => this.render()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+            listeners = { 'metrics:live': (event) => this.append(event.detail), 'live:resync': () => data && this.load() };
+            Object.entries(listeners).forEach(([name, listener]) => document.addEventListener(name, listener));
         },
 
         destroy() {
             request?.abort();
             plot?.destroy();
+            Object.entries(listeners).forEach(([name, listener]) => document.removeEventListener(name, listener));
         },
 
         setChart(key) {
@@ -108,11 +117,26 @@ export default () => {
 
                 uPlot = lib;
                 data = merge(ranges);
+                loaded = `${this.chart}:${this.period}`;
                 bounds = [Math.min(...ranges.map((r) => r.start)), Math.max(...ranges.map((r) => r.end))];
                 this.render();
             } catch (error) {
                 if (error.name !== 'AbortError') this.status = 'error';
             }
+        },
+
+        // Live point (raw values of Dashboard::live()) appended to the 1h chart; older points slide out.
+        append({ ts, available, values }) {
+            if (!available || !data || loaded !== `${this.chart}:${LIVE_PERIOD}` || this.period !== LIVE_PERIOD) return;
+            if (data[0].length && data[0].at(-1) >= ts) return;
+
+            data[0].push(ts);
+            this.series().forEach((s, i) => data[i + 1].push(values[s.metric] ?? null));
+            while (data[0][0] < ts - LIVE_SECONDS) data.forEach((column) => column.shift());
+            bounds = [ts - LIVE_SECONDS, ts];
+
+            plot ? plot.setData(data) : this.render();
+            if (plot && plot.cursor.idx == null) this.updateLegend();
         },
 
         series() {
@@ -148,7 +172,6 @@ export default () => {
             const series = this.series();
             const units = [...new Set(series.map((s) => s.unit))];
             const dateStyle = AXIS_DATE_STYLE[this.period] ?? 'time';
-            const [start, end] = bounds;
 
             plot = new uPlot(
                 {
@@ -156,7 +179,7 @@ export default () => {
                     legend: { show: false },
                     cursor: { points: { size: 6 } },
                     scales: {
-                        x: { time: true, range: () => [start, end] },
+                        x: { time: true, range: () => bounds },
                         ...Object.fromEntries(units.map((unit) => [unit, { range: scaleRange(unit) }])),
                     },
                     series: [

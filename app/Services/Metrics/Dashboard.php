@@ -99,7 +99,7 @@ class Dashboard
         );
     }
 
-    /** @return list<array{metric: string, label: string, value: string, unit: string, sub: string, level: string}> */
+    /** @return list<array{metric: string, label: string, value: string, unit: string, sub: string, raw: float|null, level: string}> */
     private function tiles(array $s, bool $available): array
     {
         $tile = fn (Metric $metric, ?float $value, string $sub = '', ?string $label = null) => [
@@ -107,6 +107,7 @@ class Dashboard
             'label' => $label ?? $metric->label(),
             ...array_combine(['value', 'unit'], MetricFormat::split($value, $metric->unit())),
             'sub' => $sub,
+            'raw' => $value,
             'level' => $metric->level($value),
         ];
 
