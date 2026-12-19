@@ -39,13 +39,14 @@ Objectif : tout l'app derrière login ; pas d'inscription.
 Plan : `.docs/plans/STEP-03.md` (identifiant e-mail ; style Néon ; POST classique + Alpine).
 Dépend : 02.
 
-## ⬜ STEP-04 — Conteneurisation prod + install.sh
+## 🔄 STEP-04 — Conteneurisation prod + install.sh
 Objectif : déployer sur le Pi dès maintenant ; `git pull && ./install.sh` = install ou mise à jour.
-- ⬜ L1 `.docker/prod/Dockerfile` multi-stage (composer --no-dev, npm build, runtime FrankenPHP arm64, OPcache, user non-root).
+- ✅ L1 `.docker/prod/Dockerfile` multi-stage (composer --no-dev, npm build, runtime FrankenPHP arm64, OPcache, user non-root).
 - ⬜ L2 `.docker/prod/compose.yml` (projet `occ`) : `app` sur `127.0.0.1:${OCC_HTTP_PORT}`, healthcheck `/up`, logs rotatifs, `mem_limit`.
 - ⬜ L3 Accès MySQL hôte : **décidé `network_mode: host`** (STEP-01, `DB_HOST=127.0.0.1`, services écoutent eux-mêmes sur 127.0.0.1) ; doc des prérequis MySQL (base, user, bind-address).
 - ⬜ L4 `install.sh` idempotent : vérifs (docker, compose, arch), `.env` prod depuis `.env.example` si absent (APP_KEY, demande des valeurs), build, `up -d`, `migrate --force`, caches `optimize`, proposer `occ:user` si aucun user, nettoyage images orphelines. Sortie concise.
 - ⬜ L5 `.docker/nginx/occ.conf.example` (proxy HTTP + emplacement WebSocket prévu) ; README section Production.
+Plan : `.docs/plans/STEP-04.md` (build sans nouvelle image : FrankenPHP alpine + Composer/Node ; `.env` interactif ; mode classique ; pas de volume storage).
 Dépend : 03.
 
 ## ⬜ STEP-05 — Collecte des métriques (VictoriaMetrics + node_exporter)
