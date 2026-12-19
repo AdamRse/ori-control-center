@@ -34,3 +34,67 @@ services:
         restart: unless-stopped
         logging: *logging
         mem_limit: 256m
+
+    # Time series store. Scrapes node-exporter itself (-promscrape.config), no extra agent.
+    victoriametrics:
+        image: victoriametrics/victoria-metrics:v1.158.0
+        network_mode: host
+        command:
+            - '-httpListenAddr=127.0.0.1:${OCC_VM_PORT:-8428}'
+            - '-storageDataPath=/storage'
+            - '-retentionPeriod=${OCC_VM_RETENTION:-1y}'
+            - '-promscrape.config=/etc/occ/scrape.yml'
+            - '-search.latencyOffset=5s'
+            - '-loggerLevel=WARN'
+        environment:
+            OCC_NODE_EXPORTER_TARGET: '127.0.0.1:${OCC_NODE_EXPORTER_PORT:-9100}'
+        volumes:
+            - 'occ-vm:/storage'
+            - '../victoriametrics/scrape.yml:/etc/occ/scrape.yml:ro'
+        healthcheck:
+            test: ['CMD-SHELL', 'wget -q -O /dev/null "http://127.0.0.1:${OCC_VM_PORT:-8428}/health" || exit 1']
+            interval: 60s
+            timeout: 5s
+            retries: 3
+            start_period: 30s
+            start_interval: 5s
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: ['no-new-privileges:true']
+        restart: unless-stopped
+        logging: *logging
+        mem_limit: 128m
+
+    # Host metrics: host network + pid + read-only rootfs, otherwise it would measure the container.
+    node-exporter:
+        image: prom/node-exporter:v1.13.1
+        network_mode: host
+        pid: host
+        command:
+            - '--web.listen-address=127.0.0.1:${OCC_NODE_EXPORTER_PORT:-9100}'
+            - '--path.rootfs=/host'
+            - '--collector.disable-defaults'
+            - '--collector.cpu'
+            - '--no-collector.cpu.guest'
+            - '--collector.meminfo'
+            - '--collector.loadavg'
+            - '--collector.stat'
+            - '--collector.netdev'
+            - '--collector.netdev.device-exclude=^(lo|veth.*|docker.*|br-.*|virbr.*)$$'
+            - '--collector.filesystem'
+            - '--collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|efivarfs|fuse\..*|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|ramfs|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tmpfs|tracefs|nfs4?|cifs|smb3)$$'
+            - '--collector.diskstats'
+            - '--collector.diskstats.device-exclude=^(z?ram|loop|fd|(h|s|v|xv)d[a-z]|nvme\d+n\d+p|mmcblk\d+p)\d+$$'
+            - '--collector.hwmon'
+            - '--collector.thermal_zone'
+        volumes:
+            - '/:/host:ro,rslave'
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: ['no-new-privileges:true']
+        restart: unless-stopped
+        logging: *logging
+        mem_limit: 32m
+
+volumes:
+    occ-vm:

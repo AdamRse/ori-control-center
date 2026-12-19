@@ -50,10 +50,66 @@ services:
             timeout: 5s
         mem_limit: 512m
 
+    # Same metrics stack as prod (.docker/prod/compose.yml); measures the dev machine.
+    victoriametrics:
+        image: victoriametrics/victoria-metrics:v1.158.0
+        ports:
+            - '${FORWARD_VM_PORT:-8428}:8428'
+        command:
+            - '-storageDataPath=/storage'
+            - '-retentionPeriod=${OCC_VM_RETENTION:-1y}'
+            - '-promscrape.config=/etc/occ/scrape.yml'
+            - '-search.latencyOffset=5s'
+            - '-loggerLevel=WARN'
+        environment:
+            # node-exporter (host network) listens on the sail gateway: reachable from containers, not from the LAN.
+            OCC_NODE_EXPORTER_TARGET: '10.89.42.1:${OCC_NODE_EXPORTER_PORT:-9100}'
+        volumes:
+            - 'occ-vm:/storage'
+            - '../victoriametrics/scrape.yml:/etc/occ/scrape.yml:ro'
+        networks:
+            - sail
+        mem_limit: 128m
+
+    node-exporter:
+        image: prom/node-exporter:v1.13.1
+        network_mode: host
+        pid: host
+        command:
+            - '--web.listen-address=10.89.42.1:${OCC_NODE_EXPORTER_PORT:-9100}'
+            - '--path.rootfs=/host'
+            - '--collector.disable-defaults'
+            - '--collector.cpu'
+            - '--no-collector.cpu.guest'
+            - '--collector.meminfo'
+            - '--collector.loadavg'
+            - '--collector.stat'
+            - '--collector.netdev'
+            - '--collector.netdev.device-exclude=^(lo|veth.*|docker.*|br-.*|virbr.*)$$'
+            - '--collector.filesystem'
+            - '--collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|efivarfs|fuse\..*|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|ramfs|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tmpfs|tracefs|nfs4?|cifs|smb3)$$'
+            - '--collector.diskstats'
+            - '--collector.diskstats.device-exclude=^(z?ram|loop|fd|(h|s|v|xv)d[a-z]|nvme\d+n\d+p|mmcblk\d+p)\d+$$'
+            - '--collector.hwmon'
+            - '--collector.thermal_zone'
+        volumes:
+            - '/:/host:ro,rslave'
+        depends_on:
+            - victoriametrics
+        restart: unless-stopped
+        mem_limit: 32m
+
 networks:
     sail:
         driver: bridge
+        # Fixed gateway: node-exporter (host network) binds 10.89.42.1.
+        ipam:
+            config:
+                - subnet: 10.89.42.0/24
+                  gateway: 10.89.42.1
 
 volumes:
     sail-mysql:
+        driver: local
+    occ-vm:
         driver: local

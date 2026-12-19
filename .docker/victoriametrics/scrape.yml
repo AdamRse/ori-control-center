@@ -1,0 +1,25 @@
+# VictoriaMetrics scrape config (dev + prod). %{ENV} placeholders are filled by VictoriaMetrics.
+global:
+  scrape_interval: 15s  # keep in sync with config/occ.php metrics.scrape_interval
+  scrape_timeout: 5s
+
+scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets: ['%{OCC_NODE_EXPORTER_TARGET}']
+    relabel_configs:
+      # Stable series whatever the port / environment.
+      - target_label: instance
+        replacement: host
+    metric_relabel_configs:
+      # Store only what app/Services/Metrics/Metric.php queries.
+      - source_labels: [__name__]
+        action: keep
+        regex: >-
+          node_cpu_seconds_total|node_load(1|5|15)|node_boot_time_seconds|node_memory_(MemTotal|MemAvailable|SwapTotal|SwapFree)_bytes|node_network_(receive|transmit)_bytes_total|node_filesystem_(size|avail)_bytes|node_disk_(read|written)_bytes_total|node_thermal_zone_temp|node_hwmon_temp_celsius|node_hwmon_chip_names
+      # CPU % only needs the idle counter.
+      - source_labels: [__name__, mode]
+        action: drop
+        regex: 'node_cpu_seconds_total;(user|nice|system|iowait|irq|softirq|steal)'
+      - action: labeldrop
+        regex: device_error
