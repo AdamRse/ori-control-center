@@ -19,7 +19,7 @@ Test : `sail up -d` → page d'accueil sur `http://localhost`.
 
 ## 🔄 STEP-02 — Shell UI
 Objectif : layout de l'app, design system minimal.
-- ⬜ L1 Tailwind + Alpine via Vite (supprimer le superflu du skeleton) ; arborescence JS `resources/js/{core,components,pages}` + chargement paresseux par `data-module`.
+- ✅ L1 Tailwind + Alpine via Vite (supprimer le superflu du skeleton) ; arborescence JS `resources/js/{core,components,pages}` + chargement paresseux par `data-module`.
 - ⬜ L2 Thème clair/sombre/système (défaut système, persisté `localStorage`, anti-flash, sélecteur dans le header).
 - ⬜ L3 Route `/designs` : index auto des propositions + visionneuse 3 cadres (large/tablette/mobile).
   - ⬜ L3.1 Route + index + visionneuse.
