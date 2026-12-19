@@ -1,5 +1,5 @@
 {{-- Dashboard (design: /designs/2026-12-19-dashboard, V6 « Sparklines ») --}}
-<x-layouts.app title="Tableau de bord">
+<x-layouts.app title="Tableau de bord" data-module="dashboard" data-sparklines-url="{{ route('metrics.sparklines') }}">
     {{-- Metrics unavailable (VictoriaMetrics down) --}}
     @unless ($available)
         <div role="alert" class="flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
@@ -17,7 +17,7 @@
 
     <div class="grid gap-4 xl:grid-cols-3">
         {{-- History: domain tabs + period selector + chart (resources/js/components/historyChart.js) --}}
-        <x-card class="xl:col-span-2" data-charts="{{ json_encode($charts) }}" data-periods="{{ json_encode($periods) }}" data-url="{{ url('metrics') }}">
+        <x-card class="xl:col-span-2" x-data="historyChart" data-charts="{{ json_encode($charts) }}" data-periods="{{ json_encode($periods) }}" data-url="{{ url('metrics') }}">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 {{-- Domain tabs --}}
                 <div role="tablist" aria-label="Domaine" class="flex flex-wrap gap-1 text-sm">
