@@ -68,12 +68,12 @@ Objectif : valeurs actuelles + graphes historiques.
 Plan : `.docs/plans/STEP-06.md` (design V6 « Sparklines » : graphe unique à onglets ; tuile « / » + carte Stockage ; seuils config + env ; proposition de design d'abord).
 Dépend : 05.
 
-## 🔄 STEP-07 — Temps réel (Reverb)
+## ✅ STEP-07 — Temps réel (Reverb)
 Objectif : tuiles et graphes mis à jour en live, coût nul sans client connecté.
 - ✅ L1 Reverb : service `reverb` dev + prod (même image), canal privé `metrics` (auth), Echo côté front, location WebSocket dans l'exemple nginx.
 - ✅ L2 Commande longue `occ:live` : boucle à l'intervalle `OCC_LIVE_INTERVAL` (défaut = scrape), n'interroge VM et ne diffuse (`ShouldBroadcastNow`) que si le canal est occupé ; reconnexion/robustesse, faible empreinte mémoire ; service `live` dev + prod.
 - ✅ L3 Front : mise à jour des tuiles + ajout de points aux graphes « 1h » ; indicateur de connexion ; repli silencieux si WS coupé ; pause onglet caché (`OCC_LIVE_HIDDEN_TIMEOUT`).
-- ⬜ L4 Décision : `occ:live` en **conteneur dédié** (choix utilisateur) ; docs.
+- ✅ L4 Décision : `occ:live` en **conteneur dédié** (choix utilisateur) ; docs.
 Plan : `.docs/plans/STEP-07.md` (conteneur dédié ; intervalle et délai de pause paramétrables ; pause onglet caché).
 Dépend : 06.
 

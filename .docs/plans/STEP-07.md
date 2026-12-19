@@ -21,11 +21,11 @@ Branche : `step-07-realtime`.
 - L4 Docs (README, ARCHITECTURE, LOG, ROADMAP) ; décision L4 consignée.
 
 ## Fichiers touchés
-`composer.*`, `package*.json`, `config/{broadcasting,reverb,occ}.php`, `routes/channels.php`, `bootstrap/app.php`, `.env.example`, `.docker/{dev,prod}/compose.yml`, `.docker/prod/Dockerfile`, `.docker/nginx/occ.conf.example`, `install.sh`, `app/Console/Commands/OccLive.php`, `app/Events/MetricsUpdated.php`, `app/Services/Metrics/{Dashboard,LiveLoop?}.php`, `resources/views/{components/layouts/base,partials/app/header,pages/dashboard,components/metric-tile}.blade.php`, `resources/js/{core/echo,core/live,pages/dashboard,components/historyChart,components/liveStatus}.js`, `tests/…`, `.docs/*`, `README.md`.
+`composer.*`, `package*.json`, `config/{broadcasting,reverb,occ}.php`, `routes/channels.php`, `bootstrap/app.php`, `.env.example`, `.docker/{dev,prod}/compose.yml`, `.docker/prod/Dockerfile`, `.docker/nginx/occ.conf.example`, `install.sh`, `app/Console/Commands/OccLive.php`, `app/Events/MetricsUpdated.php`, `app/Services/Live/ReverbChannels.php`, `app/Services/Metrics/Dashboard.php`, `resources/views/{components/layouts/base,partials/app/header,pages/dashboard,components/metric-tile}.blade.php`, `resources/js/{core/echo,core/live,pages/dashboard,components/historyChart,components/liveStatus}.js` (`--once` pour les tests de `occ:live`), `tests/…`, `.docs/*`, `README.md`.
 
 ## Tests
 - Canal `metrics` : autorisé connecté, refusé invité (`/broadcasting/auth`).
 - `MetricsUpdated` : canal privé, nom, payload.
-- `occ:live` (ticks bornés `--ticks`) : canal vide → aucune requête VM ni diffusion ; occupé → diffusion (`Event::fake`) ; VM KO → diffusion `available: false` ; Reverb KO → pas d'exception.
+- `occ:live --once` : canal vide → aucune requête VM ni diffusion ; occupé → diffusion (`Event::fake`) ; VM KO → diffusion `available: false` ; Reverb KO → pas d'exception.
 - Dashboard : meta de config WS présente ; `data-*` nécessaires au live.
 - Infra : `docker compose config -q` dev + prod, build image prod.
