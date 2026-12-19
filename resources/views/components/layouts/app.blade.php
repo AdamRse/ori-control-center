@@ -1,11 +1,7 @@
 {{-- App layout (design: /designs/2026-12-19-shell-glass, V5 « Néon »): background, sidebar, header, content --}}
 @props(['title' => null])
 <x-layouts.base :title="$title">
-    {{-- Background: fixed gradient + blurred emerald glows --}}
-    <div class="fixed inset-0 -z-10 overflow-hidden bg-linear-to-b from-slate-200 via-emerald-100 to-slate-300 dark:from-black dark:via-slate-950 dark:to-black" aria-hidden="true">
-        <div class="absolute top-10 left-1/4 size-96 rounded-full bg-emerald-400/40 blur-3xl dark:bg-emerald-500/20"></div>
-        <div class="absolute right-10 bottom-0 size-80 rounded-full bg-lime-300/40 blur-3xl dark:bg-teal-500/15"></div>
-    </div>
+    @include('partials.app.background')
 
     <div x-data="appShell" x-on:keydown.escape.window="closeDrawer()" class="flex min-h-dvh">
         {{-- Mobile overlay (drawer open) --}}

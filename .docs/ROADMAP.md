@@ -34,7 +34,7 @@ Dépend : 01.
 ## 🔄 STEP-03 — Authentification mono-utilisateur
 Objectif : tout l'app derrière login ; pas d'inscription.
 - ✅ L1 Commande `occ:user` (création / modification e-mail + mot de passe, interactive, idempotente, 1 seul user ; reset → déconnexion partout).
-- ⬜ L2 Login/logout : contrôleur + `LoginRequest` (rate limiting), « se souvenir de moi », vue FR (layout `guest` Néon, composant `loginForm`).
+- ✅ L2 Login/logout : contrôleur + `LoginRequest` (rate limiting), « se souvenir de moi », vue FR (layout `guest` Néon, composant `loginForm`).
 - ⬜ L3 Middleware `auth` sur toutes les routes sauf login et `/up` (dont `/designs`) ; tests Feature ; docs.
 Plan : `.docs/plans/STEP-03.md` (identifiant e-mail ; style Néon ; POST classique + Alpine).
 Dépend : 02.

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Ui;
 
-use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -50,13 +49,8 @@ class LayoutTest extends TestCase
             ->assertSee("localStorage.getItem('occ-theme')", false);
     }
 
-    public function test_logout_button_only_appears_once_the_route_exists(): void
+    public function test_header_shows_logout_form(): void
     {
-        $this->get('/')->assertDontSee('Déconnexion');
-
-        Route::post('/logout', fn () => null)->name('logout');
-        Route::getRoutes()->refreshNameLookups();
-
         $this->get('/')->assertSee('Déconnexion')->assertSee('action="'.url('/logout').'"', false);
     }
 

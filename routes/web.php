@@ -1,8 +1,16 @@
 <?php
 
+use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DesignController;
 use App\Services\Designs\DesignCatalog;
 use Illuminate\Support\Facades\Route;
+
+// Authentication (single account created with `php artisan occ:user`, no registration).
+Route::middleware('guest')->controller(LoginController::class)->group(function () {
+    Route::get('/login', 'create')->name('login');
+    Route::post('/login', 'store');
+});
+Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
 
 // App pages (content arrives with the matching roadmap steps).
 Route::view('/', 'pages.dashboard')->name('dashboard');

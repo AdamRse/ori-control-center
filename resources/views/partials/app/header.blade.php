@@ -8,13 +8,11 @@
     {{-- Theme --}}
     <x-theme-switcher class="ml-auto bg-white/50! ring-1 ring-black/5 dark:bg-white/10! dark:ring-white/10" />
 
-    {{-- Logout (route added with authentication, STEP-03) --}}
-    @if (Route::has('logout'))
-        <form method="POST" action="{{ route('logout') }}">
-            @csrf
-            <button type="submit" class="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-white/50 dark:hover:bg-white/10">
-                <x-icon name="log-out" class="size-5" /><span class="hidden sm:inline">Déconnexion</span>
-            </button>
-        </form>
-    @endif
+    {{-- Logout --}}
+    <form method="POST" action="{{ route('logout') }}">
+        @csrf
+        <button type="submit" class="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-white/50 dark:hover:bg-white/10">
+            <x-icon name="log-out" class="size-5" /><span class="hidden sm:inline">Déconnexion</span>
+        </button>
+    </form>
 </header>
