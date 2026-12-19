@@ -71,6 +71,24 @@ services:
         restart: unless-stopped
         mem_limit: 128m
 
+    # Live loop: pushes metrics through Reverb only while a dashboard is subscribed.
+    live:
+        image: occ-dev/app:8.4
+        pull_policy: never
+        command: ['php', 'artisan', 'occ:live']
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+        volumes:
+            - '../..:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            - reverb
+            - victoriametrics
+        restart: unless-stopped
+        mem_limit: 96m
+
     # Same metrics stack as prod (.docker/prod/compose.yml); measures the dev machine.
     victoriametrics:
         image: victoriametrics/victoria-metrics:v1.158.0

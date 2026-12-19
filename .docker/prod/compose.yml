@@ -61,6 +61,23 @@ services:
         logging: *logging
         mem_limit: 96m
 
+    # Live loop (occ:live): queries VictoriaMetrics and broadcasts only while a dashboard is subscribed.
+    live:
+        image: occ/app:latest
+        pull_policy: never
+        network_mode: host
+        command: ['php', 'artisan', 'occ:live']
+        volumes:
+            - '../../.env:/app/.env:ro'
+        depends_on:
+            - reverb
+            - victoriametrics
+        cap_drop: [ALL]
+        security_opt: ['no-new-privileges:true']
+        restart: unless-stopped
+        logging: *logging
+        mem_limit: 64m
+
     # Time series store. Scrapes node-exporter itself (-promscrape.config), no extra agent.
     victoriametrics:
         image: victoriametrics/victoria-metrics:v1.158.0
