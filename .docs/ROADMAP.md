@@ -17,7 +17,7 @@ Objectif : projet Laravel fonctionnel en dev, sans rien installer sur l'hôte.
 Plan : `.docs/plans/STEP-01.md` (PHP 8.4 ; MySQL prod via `network_mode: host`).
 Test : `sail up -d` → page d'accueil sur `http://localhost`.
 
-## 🔄 STEP-02 — Shell UI
+## ✅ STEP-02 — Shell UI
 Objectif : layout de l'app, design system minimal.
 - ✅ L1 Tailwind + Alpine via Vite (supprimer le superflu du skeleton) ; arborescence JS `resources/js/{core,components,pages}` + chargement paresseux par `data-module`.
 - ✅ L2 Thème clair/sombre/système (défaut système, persisté `localStorage`, anti-flash, composant sélecteur) + composant `icon` (SVG inline).
@@ -27,8 +27,8 @@ Objectif : layout de l'app, design system minimal.
   - ✅ L3.3 Proposition `2026-12-19-shell-glass` (V1 + jauges circulaires, verre, fond dégradé ; 6 variantes).
 - ✅ L4 Layout Blade (design V5 « Néon » de `2026-12-19-shell-glass`) : routes des menus, sidebar repliable (Tableau de bord, Docker, Services, Alertes, Réglages), header (hostname, déconnexion, thème), responsive mobile/tablette.
 - ✅ L5 Composants Blade : `card`, `stat` (valeur + unité + niveau ok/warn/crit), `badge`, `button`, `modal-confirm` (Alpine).
-- ⬜ L6 Page `/` tableau de bord vide (placeholders) + pages vides des menus ; docs.
-Plan : `.docs/plans/STEP-02.md` (police système, icônes SVG inline, design choisi via `/designs`).
+- ✅ L6 Page `/` tableau de bord vide (placeholders) + pages vides des menus ; docs.
+Plan : `.docs/plans/STEP-02.md` (police système, icônes SVG inline, design V5 « Néon » de `2026-12-19-shell-glass`).
 Dépend : 01.
 
 ## ⬜ STEP-03 — Authentification mono-utilisateur

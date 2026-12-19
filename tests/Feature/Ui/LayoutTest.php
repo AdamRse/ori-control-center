@@ -59,4 +59,17 @@ class LayoutTest extends TestCase
 
         $this->get('/')->assertSee('Déconnexion')->assertSee('action="'.url('/logout').'"', false);
     }
+
+    public function test_dashboard_shows_placeholder_tiles_and_cards(): void
+    {
+        $response = $this->get('/')->assertOk()
+            ->assertSeeInOrder(['Température CPU', 'CPU', 'Mémoire', 'Disque /', 'Réseau ↓', 'Charge 1 min', 'Historique', 'Conteneurs']);
+
+        $this->assertSame(6, substr_count($response->getContent(), 'data-level="ok"'));
+    }
+
+    public function test_menu_pages_show_an_empty_state(): void
+    {
+        $this->get('/docker')->assertSee('arrivent prochainement');
+    }
 }

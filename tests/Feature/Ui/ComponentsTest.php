@@ -28,11 +28,12 @@ class ComponentsTest extends TestCase
         $this->blade('<x-stat label="X" value="1" :percent="150" />')->assertSee('stroke-dasharray="100 100"', false);
     }
 
-    public function test_stat_without_percent_has_no_gauge_and_unknown_level_falls_back_to_ok(): void
+    public function test_stat_without_percent_has_empty_gauge_and_unknown_level_falls_back_to_ok(): void
     {
         $this->blade('<x-stat label="Charge" value="0,42" level="weird" />')
             ->assertSee('data-level="ok"', false)
-            ->assertDontSee('<svg', false);
+            ->assertSee('<svg', false)
+            ->assertDontSee('stroke-dasharray', false);
     }
 
     public function test_badge_levels(): void

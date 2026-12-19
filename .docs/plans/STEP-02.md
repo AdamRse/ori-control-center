@@ -4,8 +4,8 @@ Branche : `step-02-shell-ui`.
 
 ## Réponses du formulaire
 - Police : **pile système** (`system-ui`), plus de Bunny Fonts.
-- Icônes : **SVG inline** via composant `<x-icon name="…">` (tracés style Lucide, MIT), aucun paquet.
-- Accent / style : **propositions `/designs` d'abord**, l'utilisateur choisit avant le layout. Doit s'adapter au smartphone.
+- Icônes : **SVG inline** via composant `<x-icon name="…">` (tracés Lucide, licence ISC), aucun paquet.
+- Accent / style : **propositions `/designs` d'abord**. 1re proposition `2026-12-19-shell` → demande : V1 + jauges circulaires, translucide, fond dégradé, thème clair non blanc → `2026-12-19-shell-glass` → **V5 « Néon » retenue**.
 - Sidebar large écran : **fixe, repliable en icônes** (état `localStorage`) ; mobile/tablette : tiroir off-canvas.
 
 ## Lots (ordre réajusté : `/designs` avant le layout)

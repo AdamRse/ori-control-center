@@ -14,7 +14,7 @@ Légende : ✅ en place · ⏳ prévu.
 | Framework | ✅ Laravel 13, PHP 8.4 (`config.platform.php` = 8.4.0) | demandé ; 8.4 = images/extensions arm64 matures |
 | Runtime prod | FrankenPHP (image officielle) | 1 process PHP+statiques, ARM, proxy simple |
 | Dev | ✅ Laravel Sail (runtime 8.4) + MySQL 8.4 | demandé |
-| Front | Blade + Alpine.js + Tailwind (Vite) | Blade = structure ; UI dynamique en JS modulaire séparé (voir AGENTS §Front/UI) |
+| Front | ✅ Blade + Alpine.js 3 + Tailwind 4 (Vite), police système, icônes SVG inline | Blade = structure ; UI dynamique en JS modulaire séparé (voir AGENTS §Front/UI) ; 0 appel externe |
 | Graphes | uPlot | ~50 Ko, rapide pour time series |
 | Temps réel | Laravel Reverb (WebSocket) + Echo | push live ; optimisé (voir §Temps réel) |
 | BDD app | MySQL | users, réglages, alertes |
@@ -61,9 +61,15 @@ Dev ✅ : `.docker/dev/compose.yml` (Sail, projet `occ-dev`) via `SAIL_FILES` da
 
 ## Dépendances approuvées
 - Composer : `laravel/reverb`, `laravel/sail` (dev), `laravel/pint` (dev) + deps du skeleton (`laravel/tinker`, dev : faker, pail, pao, mockery, collision, phpunit).
-- npm : `tailwindcss`, `alpinejs`, `uplot`, `laravel-echo`, `pusher-js` (+ outillage du skeleton : `vite`, `laravel-vite-plugin`, `@tailwindcss/vite` ; `concurrently`, `@laravel/multiplex` à retirer en STEP-02).
+- npm : `tailwindcss`, `alpinejs`, `uplot`, `laravel-echo`, `pusher-js` (+ outillage du skeleton : `vite`, `laravel-vite-plugin`, `@tailwindcss/vite`). Toutes en `devDependencies` (assets buildés).
 - Images : `dunglas/frankenphp`, `victoriametrics/victoria-metrics`, `prom/node-exporter`, `tecnativa/docker-socket-proxy`, MySQL (dev).
 Toute autre → demander.
+
+## Front (✅ STEP-02)
+- Design retenu : `/designs/2026-12-19-shell-glass` **V5 « Néon »** : fond dégradé fixe + halos émeraude flous, panneaux verre (`bg-white/45` / `dark:bg-emerald-950/20`, bordure `emerald-500/20`, lueur), accent émeraude, niveaux ok=émeraude / warn=ambre / crit=rose, jauges en anneau fin lumineux.
+- Thème : classe `.dark` sur `<html>` (`@custom-variant dark`), clé `localStorage` `occ-theme` (absente = système). Anti-flash : `partials/theme-init` (doit rester aligné avec `core/theme.js`).
+- JS : `app.js` (bootstrap) → `core/components.js` enregistre chaque `components/<nom>.js` comme `Alpine.data('<nom>')` ; `core/modules.js` importe `pages/<nom>.js` pour chaque `[data-module="<nom>"]` (export default reçoit l'élément).
+- Éléments `position: fixed` (modales) dans un parent `backdrop-blur` : téléporter vers `<body>` (`x-teleport`), sinon positionnés par rapport au parent.
 
 ## Locale
 ✅ `fr` par défaut (`config/app.php`, `APP_LOCALE`), fallback `en`, timezone `APP_TIMEZONE=Europe/Paris`, faker `fr_FR`. Traductions framework : `lang/fr/`.
@@ -71,6 +77,13 @@ Toute autre → demander.
 ## Carte du code
 Chaque agent complète : chemin → rôle (1 ligne).
 - `.docker/dev/compose.yml` → stack Sail (app + MySQL).
-- `config/occ.php` → réglages OCC (`OCC_*`), vide pour l'instant ; variables prévues commentées dans `.env.example`.
+- `config/occ.php` → réglages OCC (`OCC_*`) ; variables à venir commentées dans `.env.example`.
 - `lang/fr/` → traductions framework (auth, pagination, passwords, validation).
 - `composer.json` script `check` → pint --test, config:clear, phpunit, npm run build.
+- `routes/web.php` → pages (`dashboard` `/`, `docker`, `services`, `alerts` `/alertes`, `settings` `/reglages`) + `/designs`.
+- `resources/views/components/layouts/base.blade.php` → document HTML (head, anti-flash, Vite) ; `layouts/app.blade.php` → shell (fond, sidebar, header) ; `partials/app/{sidebar,header}` → menu (liste des entrées) et header (hostname, thème, déconnexion si route `logout`).
+- `resources/views/components/` → `card`, `stat` (jauge, `level` ok/warn/crit, `percent`), `badge`, `button` (`variant`, `href`), `modal-confirm` (évènement `confirmed`, `submit` = soumet le form parent), `icon` (liste des tracés dans le fichier), `theme-switcher`.
+- `resources/views/pages/` → vues des pages.
+- `resources/js/components/` → `appShell` (tiroir mobile + sidebar repliée, `occ-sidebar-collapsed`), `themeSwitcher`, `confirmModal` ; `resources/js/core/theme.js` ; `resources/js/pages/designs.js` (mise à l'échelle des iframes).
+- `app/Services/Designs/DesignCatalog.php` + `DesignController` → découverte des propositions `resources/views/designs/<AAAA-MM-JJ>-<slug>/v<N>.blade.php` (1re ligne `{{-- libellé --}}` = libellé ; autres fichiers, ex. `_shell.blade.php`, ignorés) ; vues de la visionneuse : `resources/views/design-viewer/`.
+- `config/occ.php` → `hostname` (`OCC_HOSTNAME`, défaut `gethostname()`).
