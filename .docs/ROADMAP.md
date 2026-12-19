@@ -58,12 +58,14 @@ Objectif : métriques hôte stockées et lisibles depuis Laravel.
 Plan : `.docs/plans/STEP-05.md` (dev = PC x86, prod = Pi : mêmes services, PromQL compatibles ; rétention 1 an).
 Dépend : 04.
 
-## ⬜ STEP-06 — Tableau de bord & historique
+## 🔄 STEP-06 — Tableau de bord & historique
 Objectif : valeurs actuelles + graphes historiques.
-- ⬜ L1 Dashboard : tuiles valeurs actuelles (rendu serveur via `snapshot()`), seuils visuels ok/warn/crit (config).
-- ⬜ L2 Endpoint JSON `GET /metrics/{metric}?period=` (FormRequest, cache court), périodes 1h/6h/24h/7j/30j/1an.
-- ⬜ L3 Graphes uPlot (module JS unique, chargement paresseux, format FR des dates/unités).
-- ⬜ L4 Tests Feature.
+- ✅ L1 Proposition de design `2026-12-19-dashboard` (≥ 6 variantes) → choix utilisateur.
+- ⬜ L2 Dashboard : tuiles valeurs actuelles (rendu serveur via `snapshot()`), seuils visuels ok/warn/crit (config `OCC_THRESHOLD_*`), carte Stockage.
+- ⬜ L3 Endpoint JSON `GET /metrics/{metric}?period=` (FormRequest, cache court), périodes 1h/6h/24h/7j/30j/1an.
+- ⬜ L4 Graphes uPlot par domaine (module JS unique, chargement paresseux, format FR des dates/unités).
+- ⬜ L5 Docs (tests Feature livrés avec chaque lot).
+Plan : `.docs/plans/STEP-06.md` (grille de graphes par domaine ; tuile « / » + carte Stockage ; seuils config + env ; proposition de design d'abord).
 Dépend : 05.
 
 ## ⬜ STEP-07 — Temps réel (Reverb)
