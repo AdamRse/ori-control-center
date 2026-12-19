@@ -7,4 +7,7 @@
 
 return [
 
+    // Displayed in the header. Prod (network_mode: host) → the Pi's hostname.
+    'hostname' => env('OCC_HOSTNAME') ?: gethostname(),
+
 ];

@@ -4,9 +4,12 @@ use App\Http\Controllers\DesignController;
 use App\Services\Designs\DesignCatalog;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// App pages (content arrives with the matching roadmap steps).
+Route::view('/', 'pages.dashboard')->name('dashboard');
+Route::view('/docker', 'pages.docker')->name('docker');
+Route::view('/services', 'pages.services')->name('services');
+Route::view('/alertes', 'pages.alerts')->name('alerts');
+Route::view('/reglages', 'pages.settings')->name('settings');
 
 // Design proposals viewer (see AGENTS.md §Front/UI).
 Route::controller(DesignController::class)->prefix('designs')->name('designs.')->group(function () {

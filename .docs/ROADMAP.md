@@ -25,7 +25,7 @@ Objectif : layout de l'app, design system minimal.
   - ✅ L3.1 Route + index + visionneuse.
   - ✅ L3.2 Proposition `2026-12-19-shell` (≥ 6 variantes, demandée par l'utilisateur) → choix du design.
   - ✅ L3.3 Proposition `2026-12-19-shell-glass` (V1 + jauges circulaires, verre, fond dégradé ; 6 variantes).
-- ⬜ L4 Layout Blade : sidebar repliable (Tableau de bord, Docker, Services, Alertes, Réglages), header (hostname, déconnexion, thème), responsive mobile/tablette.
+- ✅ L4 Layout Blade (design V5 « Néon » de `2026-12-19-shell-glass`) : routes des menus, sidebar repliable (Tableau de bord, Docker, Services, Alertes, Réglages), header (hostname, déconnexion, thème), responsive mobile/tablette.
 - ⬜ L5 Composants Blade : `card`, `stat` (valeur + unité + niveau ok/warn/crit), `badge`, `button`, `modal-confirm` (Alpine).
 - ⬜ L6 Page `/` tableau de bord vide (placeholders) + pages vides des menus ; docs.
 Plan : `.docs/plans/STEP-02.md` (police système, icônes SVG inline, design choisi via `/designs`).
