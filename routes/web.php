@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DesignController;
+use App\Http\Controllers\MetricController;
 use App\Services\Designs\DesignCatalog;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +26,12 @@ Route::controller(DesignController::class)->prefix('designs')->name('designs.')-
 Route::middleware('auth')->group(function () {
     // App pages (content arrives with the matching roadmap steps).
     Route::get('/', DashboardController::class)->name('dashboard');
+    // Dashboard JSON (history charts, sparklines).
+    Route::controller(MetricController::class)->prefix('metrics')->name('metrics.')->group(function () {
+        Route::get('sparklines', 'sparklines')->name('sparklines');
+        Route::get('{metric}', 'range')->name('range');
+    });
+
     Route::view('/docker', 'pages.docker')->name('docker');
     Route::view('/services', 'pages.services')->name('services');
     Route::view('/alertes', 'pages.alerts')->name('alerts');

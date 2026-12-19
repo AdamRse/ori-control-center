@@ -8,6 +8,11 @@ class Dashboard
     /** Mountpoint shown in the "Disque /" tile and its sparkline. */
     public const ROOT_MOUNT = '/';
 
+    /** Sparklines: last hour, one point per minute. */
+    private const SPARKLINE_SECONDS = 3600;
+
+    private const SPARKLINE_STEP = 60;
+
     /** History chart tabs: two series each (series colors match the design proposal). */
     private const CHARTS = [
         'cpu' => ['Processeur', [[Metric::Cpu, '#10b981'], [Metric::CpuTemp, '#f59e0b']]],
@@ -47,6 +52,23 @@ class Dashboard
             'charts' => $this->charts(),
             'periods' => array_column(array_map(fn (Period $p) => [$p->value, $p->label()], Period::cases()), 1, 0),
         ];
+    }
+
+    /**
+     * Last hour of each tile metric (root mountpoint for disk usage), in one VictoriaMetrics request.
+     *
+     * @return array<string, list<array{0: int, 1: float|null}>>
+     *
+     * @throws MetricsUnavailableException
+     */
+    public function sparklines(): array
+    {
+        $metrics = [Metric::CpuTemp, Metric::Cpu, Metric::Memory, Metric::Swap, Metric::DiskUsage, Metric::NetRx];
+
+        return array_map(
+            fn (array $series) => collect($series)->firstWhere(fn (array $s) => in_array($s['label'], [null, self::ROOT_MOUNT], true))['points'] ?? [],
+            $this->metrics->recent($metrics, self::SPARKLINE_SECONDS, self::SPARKLINE_STEP),
+        );
     }
 
     /** @return list<array{metric: string, label: string, value: string, unit: string, sub: string, level: string}> */
