@@ -4,6 +4,8 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DesignController;
 use App\Http\Controllers\MetricController;
+use App\Http\Controllers\PowerController;
+use App\Http\Controllers\ServiceController;
 use App\Services\Designs\DesignCatalog;
 use Illuminate\Support\Facades\Route;
 
@@ -33,7 +35,14 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::view('/docker', 'pages.docker')->name('docker');
-    Route::view('/services', 'pages.services')->name('services');
+    // Services page: whitelisted systemd units (host-agent).
+    Route::controller(ServiceController::class)->prefix('services')->group(function () {
+        Route::get('/', 'index')->name('services');
+        Route::get('units', 'units')->name('services.units');
+        Route::post('{unit}/{action}', 'action')->name('services.action')->where('unit', '[A-Za-z0-9@._:-]+');
+    });
+    // Host reboot / poweroff (header).
+    Route::post('/power/{action}', PowerController::class)->name('power');
     Route::view('/alertes', 'pages.alerts')->name('alerts');
     Route::view('/reglages', 'pages.settings')->name('settings');
 });

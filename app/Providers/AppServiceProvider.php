@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use App\Services\Designs\DesignCatalog;
 use App\Services\Metrics\VictoriaMetricsClient;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +27,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Host actions (systemd units, reboot/poweroff): the single account. Kept as a gate so it can be restricted later.
+        Gate::define('manage-host', fn (User $user) => true);
     }
 }

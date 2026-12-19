@@ -90,7 +90,7 @@ Dépend : 07.
 Objectif : statut et actions sur services whitelistés ; reboot/arrêt.
 - ✅ L1 host-agent : `systemctl show/start/stop/restart` limités à `OCC_SYSTEMD_UNITS` (whitelist dans l'agent, `--no-block`) ; `reboot`, `poweroff` ; env dev + prod, question `install.sh`.
 - ⬜ L2 Page Services : liste + état + actions (POST, FormRequest, confirmation modale, Gate).
-  - ⬜ L2.1 Backend + page (rendu serveur, actions `fetch`).
+  - ✅ L2.1 Backend + page (rendu serveur, actions `fetch`).
   - ⬜ L2.2 Live : canal `services` via `occ:live`.
 - ⬜ L3 Actions reboot/arrêt dans le header (modale + case à cocher) ; tests ; docs.
 Plan : `.docs/plans/STEP-09.md` (état + détails ; modale + case ; live ; whitelist demandée par install.sh).

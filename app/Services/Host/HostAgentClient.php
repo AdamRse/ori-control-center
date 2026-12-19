@@ -19,6 +19,28 @@ class HostAgentClient
      */
     public function get(string $path): array
     {
+        return $this->request('GET', $path);
+    }
+
+    /**
+     * Action routes (no body): the agent answers 202 once the job is queued.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws HostAgentUnavailableException
+     */
+    public function post(string $path): array
+    {
+        return $this->request('POST', $path);
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws HostAgentUnavailableException
+     */
+    private function request(string $method, string $path): array
+    {
         $config = config('occ.host_agent');
 
         if (blank($config['token'])) {
@@ -32,15 +54,15 @@ class HostAgentClient
                 ->acceptJson()
                 ->timeout($config['timeout'])
                 ->connectTimeout(1)
-                ->get($path)
+                ->send($method, $path)
                 ->throw()
                 ->json();
         } catch (ConnectionException|RequestException $e) {
-            throw new HostAgentUnavailableException("host-agent {$path} failed: {$e->getMessage()}", previous: $e);
+            throw new HostAgentUnavailableException("host-agent {$method} {$path} failed: {$e->getMessage()}", previous: $e);
         }
 
         if (! is_array($json)) {
-            throw new HostAgentUnavailableException("host-agent {$path}: invalid response.");
+            throw new HostAgentUnavailableException("host-agent {$method} {$path}: invalid response.");
         }
 
         return $json;

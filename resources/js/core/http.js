@@ -1,25 +1,42 @@
-// JSON requests to the app (same-origin session). An expired session reloads the page (→ login).
+// JSON requests to the app (same-origin session). An expired session/CSRF token reloads the page (→ login).
 export class HttpError extends Error {
-    constructor(status) {
-        super(`HTTP ${status}`);
+    constructor(status, body = null) {
+        super(body?.message ?? `HTTP ${status}`);
         this.status = status;
+        this.body = body;
     }
 }
 
-export async function getJson(url, { signal } = {}) {
-    const response = await fetch(url, {
-        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        credentials: 'same-origin',
-        signal,
-    });
+const HEADERS = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
+
+async function send(url, options) {
+    const response = await fetch(url, { credentials: 'same-origin', ...options });
 
     if (response.status === 401 || response.status === 419) {
         window.location.reload();
     }
 
+    const body = await response.json().catch(() => null);
     if (!response.ok) {
-        throw new HttpError(response.status);
+        throw new HttpError(response.status, body);
     }
 
-    return response.json();
+    return body;
+}
+
+export function getJson(url, { signal } = {}) {
+    return send(url, { headers: HEADERS, signal });
+}
+
+// POST with the session CSRF token (<meta name="csrf-token">). Errors: HttpError with the JSON body (message, errors).
+export function postJson(url, data = {}) {
+    return send(url, {
+        method: 'POST',
+        headers: {
+            ...HEADERS,
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+        },
+        body: JSON.stringify(data),
+    });
 }
