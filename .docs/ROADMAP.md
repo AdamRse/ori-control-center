@@ -21,9 +21,10 @@ Test : `sail up -d` → page d'accueil sur `http://localhost`.
 Objectif : layout de l'app, design system minimal.
 - ✅ L1 Tailwind + Alpine via Vite (supprimer le superflu du skeleton) ; arborescence JS `resources/js/{core,components,pages}` + chargement paresseux par `data-module`.
 - ✅ L2 Thème clair/sombre/système (défaut système, persisté `localStorage`, anti-flash, composant sélecteur) + composant `icon` (SVG inline).
-- ⬜ L3 Route `/designs` : index auto des propositions + visionneuse 3 cadres (large/tablette/mobile).
+- ✅ L3 Route `/designs` : index auto des propositions + visionneuse 3 cadres (large/tablette/mobile).
   - ✅ L3.1 Route + index + visionneuse.
   - ✅ L3.2 Proposition `2026-12-19-shell` (≥ 6 variantes, demandée par l'utilisateur) → choix du design.
+  - ✅ L3.3 Proposition `2026-12-19-shell-glass` (V1 + jauges circulaires, verre, fond dégradé ; 6 variantes).
 - ⬜ L4 Layout Blade : sidebar repliable (Tableau de bord, Docker, Services, Alertes, Réglages), header (hostname, déconnexion, thème), responsive mobile/tablette.
 - ⬜ L5 Composants Blade : `card`, `stat` (valeur + unité + niveau ok/warn/crit), `badge`, `button`, `modal-confirm` (Alpine).
 - ⬜ L6 Page `/` tableau de bord vide (placeholders) + pages vides des menus ; docs.
