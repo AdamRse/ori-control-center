@@ -50,7 +50,7 @@ Cible : Raspberry Pi OS 64 bits (arm64). NGINX et MySQL tournent **sur l'hôte**
 
 ### 1. Prérequis sur le Pi
 - Docker + plugin Compose, git.
-- MySQL de l'hôte : les conteneurs OCC utilisent `network_mode: host` et se connectent en TCP sur `127.0.0.1:3306` (aucun changement de `bind-address`).
+- MySQL de l'hôte (8.x ou MariaDB) : les conteneurs OCC sont en `network_mode: host` et se connectent en **TCP sur `127.0.0.1:3306`** → aucun changement de `bind-address` (le défaut `127.0.0.1` suffit, ne pas l'ouvrir sur le réseau). Créer l'utilisateur pour l'hôte `127.0.0.1` (`'occ'@'localhost'` ne vaut que pour le socket Unix) :
   ```sql
   CREATE DATABASE occ CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
   CREATE USER 'occ'@'127.0.0.1' IDENTIFIED BY '<mot-de-passe>';
