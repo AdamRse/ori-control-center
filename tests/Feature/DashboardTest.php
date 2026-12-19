@@ -35,8 +35,11 @@ class DashboardTest extends TestCase
             'load1' => 0.42, 'load5' => 0.38, 'load15' => 0.35, 'uptime' => 12 * 86400 + 4 * 3600,
         ]);
 
-        $this->get('/')->assertOk()
-            ->assertDontSee('Métriques indisponibles')
+        $response = $this->get('/')->assertOk();
+        $this->assertMatchesRegularExpression('/data-unavailable role="alert"\s+hidden/', $response->getContent());
+
+        $response->assertSee('data-system="uptime"', false)
+            ->assertSee('data-mount="/boot/firmware" data-level="ok"', false)
             ->assertSeeInOrder(['Température CPU', '52,3', '°C', 'seuils 70 / 80'], false)
             ->assertSee('data-metric="cpu" data-level="crit"', false)
             ->assertSee('data-metric="memory" data-level="ok"', false)
@@ -52,8 +55,10 @@ class DashboardTest extends TestCase
     {
         Http::fake(['*' => Http::response('', 503)]);
 
-        $this->get('/')->assertOk()
-            ->assertSee('Métriques indisponibles')
+        $response = $this->get('/')->assertOk();
+        $this->assertDoesNotMatchRegularExpression('/data-unavailable role="alert"\s+hidden/', $response->getContent());
+
+        $response->assertSee('Métriques indisponibles')
             ->assertSee('data-metric="cpu" data-level="ok"', false)
             ->assertSee('—')
             ->assertDontSee('non configuré');

@@ -6,7 +6,8 @@ ARG FRANKENPHP_IMAGE=dunglas/frankenphp:1-php8.4-alpine
 
 # --- base: PHP runtime + extensions shared by every stage ---
 FROM ${FRANKENPHP_IMAGE} AS base
-RUN install-php-extensions pdo_mysql
+# pcntl: signal handling of the long-running commands (reverb:start, occ:live).
+RUN install-php-extensions pdo_mysql pcntl
 WORKDIR /app
 
 # --- vendor: production PHP dependencies (no dev packages) ---

@@ -28,13 +28,43 @@ class Dashboard
      */
     public function data(): array
     {
-        try {
-            $snapshot = $this->metrics->snapshot();
-        } catch (MetricsUnavailableException $e) {
-            report($e);
-            $snapshot = null;
-        }
+        return [
+            ...$this->state($this->snapshot()),
+            'charts' => $this->charts(),
+            'periods' => array_column(array_map(fn (Period $p) => [$p->value, $p->label()], Period::cases()), 1, 0),
+        ];
+    }
 
+    /**
+     * Live update (occ:live): formatted tiles/system/storage like the first render + raw values for the curves.
+     * VictoriaMetrics errors are not reported here (every tick): available = false, the caller logs state changes.
+     *
+     * @return array{ts: int, available: bool, values: array<string, mixed>, tiles: list<array>, disks: list<array>, system: array<string, string>}
+     */
+    public function live(): array
+    {
+        $snapshot = $this->snapshot(report: false);
+
+        return ['ts' => now()->getTimestamp(), 'values' => $snapshot ?? [], ...$this->state($snapshot)];
+    }
+
+    /** Current values, null when VictoriaMetrics is unavailable. */
+    private function snapshot(bool $report = true): ?array
+    {
+        try {
+            return $this->metrics->snapshot();
+        } catch (MetricsUnavailableException $e) {
+            if ($report) {
+                report($e);
+            }
+
+            return null;
+        }
+    }
+
+    /** @return array{available: bool, tiles: list<array>, disks: list<array>, system: array<string, string>} */
+    private function state(?array $snapshot): array
+    {
         $s = $snapshot ?? [];
 
         return [
@@ -49,8 +79,6 @@ class Dashboard
                 )),
                 'memory' => MetricFormat::format($s['memory_total'] ?? null, 'B'),
             ],
-            'charts' => $this->charts(),
-            'periods' => array_column(array_map(fn (Period $p) => [$p->value, $p->label()], Period::cases()), 1, 0),
         ];
     }
 
@@ -71,7 +99,7 @@ class Dashboard
         );
     }
 
-    /** @return list<array{metric: string, label: string, value: string, unit: string, sub: string, level: string}> */
+    /** @return list<array{metric: string, label: string, value: string, unit: string, sub: string, raw: float|null, level: string}> */
     private function tiles(array $s, bool $available): array
     {
         $tile = fn (Metric $metric, ?float $value, string $sub = '', ?string $label = null) => [
@@ -79,6 +107,7 @@ class Dashboard
             'label' => $label ?? $metric->label(),
             ...array_combine(['value', 'unit'], MetricFormat::split($value, $metric->unit())),
             'sub' => $sub,
+            'raw' => $value,
             'level' => $metric->level($value),
         ];
 

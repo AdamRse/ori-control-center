@@ -16,7 +16,7 @@ Légende : ✅ en place · ⏳ prévu.
 | Dev | ✅ Laravel Sail (runtime 8.4) + MySQL 8.4 | demandé |
 | Front | ✅ Blade + Alpine.js 3 + Tailwind 4 (Vite), police système, icônes SVG inline | Blade = structure ; UI dynamique en JS modulaire séparé (voir AGENTS §Front/UI) ; 0 appel externe |
 | Graphes | ✅ uPlot 1.6 (chunk chargé à la demande) + sparklines SVG maison | ~50 Ko, rapide pour time series |
-| Temps réel | Laravel Reverb (WebSocket) + Echo | push live ; optimisé (voir §Temps réel) |
+| Temps réel | ✅ Laravel Reverb 1.x (WebSocket) + laravel-echo 2 / pusher-js 8 (chunk `dashboard` seulement) | push live ; coût nul sans client (voir §Flux) |
 | BDD app | MySQL | users, réglages, alertes |
 | Time series | ✅ VictoriaMetrics single-node v1.158.0 | ~20-50 Mo RAM, PromQL, compression forte |
 | Collecte | ✅ node_exporter v1.13.1 (scrapé par VM via `-promscrape.config`) | aucun PHP dans la collecte |
@@ -27,14 +27,15 @@ Légende : ✅ en place · ⏳ prévu.
 
 ## Conteneurs (prod : `.docker/prod/compose.yml`, projet `occ`)
 - ✅ `app` : FrankenPHP + Laravel (HTTP sur 127.0.0.1:${OCC_HTTP_PORT}), image `occ/app` construite sur le Pi, ~45 Mo RAM au repos (`mem_limit` 256m).
-- `reverb` : même image, `php artisan reverb:start` (127.0.0.1:${OCC_WS_PORT}).
+- ✅ `reverb` : même image, `reverb:start` sur 127.0.0.1:${OCC_WS_PORT} (8081), healthcheck `/up`, `CACHE_STORE=array` (Reverb lit le cache toutes les 5 s pour `reverb:restart` → pas de requête MySQL ; redémarrer = `docker restart`), ~45 Mo (`mem_limit` 96m). NGINX hôte : `location /app/` → ce port.
+- ✅ `live` : même image, `occ:live` (boucle, voir §Flux), ~40 Mo (`mem_limit` 64m), sort d'elle-même au-delà de 48 Mo (Docker redémarre). Conteneur dédié (choix STEP-07, vs timer dans Reverb : API internes + WS bloqué pendant la requête VM) ; le scheduler (STEP-11) pourra s'y greffer.
 - ✅ `victoriametrics` : 127.0.0.1:${OCC_VM_PORT} (8428), rétention `OCC_VM_RETENTION` (1y), volume `occ-vm`, `read_only`, ~45 Mo (`mem_limit` 128m).
 - ✅ `node-exporter` : 127.0.0.1:${OCC_NODE_EXPORTER_PORT} (9100), réseau + `pid` hôte, rootfs RO, collecteurs `cpu meminfo loadavg stat netdev filesystem diskstats hwmon thermal_zone` (filtres fs/interfaces/disques virtuels), ~8 Mo (`mem_limit` 32m).
 - `docker-proxy` : expose l'API Docker filtrée (réseau interne uniquement).
 - `host-agent` : privilégié, réseau interne uniquement, commandes en whitelist.
 - Tous : `mem_limit` explicite, `restart: unless-stopped`, logs avec rotation.
 
-Image ✅ (`.docker/prod/Dockerfile`, contexte = racine, ignore = `Dockerfile.dockerignore`) : stages `base` (pdo_mysql) → `vendor` (Composer via `install-php-extensions @composer`, `--no-dev`) → `assets` (Node via `apk`, `npm ci && build`) → `runtime` (OPcache sans `validate_timestamps`, user `occ` à l'UID hôte `OCC_UID`, label `occ.app=occ` pour le prune). Aucune image autre que `dunglas/frankenphp`.
+Image ✅ (`.docker/prod/Dockerfile`, contexte = racine, ignore = `Dockerfile.dockerignore`) : stages `base` (pdo_mysql, pcntl) → `vendor` (Composer via `install-php-extensions @composer`, `--no-dev`) → `assets` (Node via `apk`, `npm ci && build`) → `runtime` (OPcache sans `validate_timestamps`, user `occ` à l'UID hôte `OCC_UID`, label `occ.app=occ` pour le prune). Aucune image autre que `dunglas/frankenphp`.
 - `.env` racine monté en `ro` sur `/app/.env` ; l'entrypoint lance `artisan optimize` à chaque démarrage (`bootstrap/cache` vit dans le conteneur). Pas de volume : sessions/cache en BDD, logs `stderr` (json-file 5m×3).
 - Sécurité : `cap_drop: ALL` + `cap_add: NET_BIND_SERVICE` (le binaire frankenphp porte cette file-capability ; la retirer doublerait 60 Mo) + `no-new-privileges`.
 - Caddy (`.docker/prod/Caddyfile`) : `default_bind 127.0.0.1`, HTTP/1.1 seul, `admin off`, cache long sur `/build/*`.
@@ -49,7 +50,8 @@ Dev ✅ : `.docker/dev/compose.yml` (Sail, projet `occ-dev`) via `SAIL_FILES` da
 - PromQL compatibles Pi et x86 (temp : `thermal_zone` `cpu-thermal`/`x86_pkg_temp`, repli `hwmon` coretemp/k10temp). Jauges en `avg_over_time` (moyennes sur longues périodes).
 - Historique : requêtes `query_range` avec `step` adapté à la période (jamais de points bruts sur longues périodes).
 - Dashboard ✅ : 1er rendu serveur (`Dashboard::data()` → `snapshot()`, formatage FR `MetricFormat`, niveaux `Metric::level()` selon `occ.thresholds`) ; VM KO → page rendue avec « — » + bandeau. Puis JS : `GET /metrics/sparklines` (1 requête VM `union` en `query_range`, 1 h / 60 s, cache 60 s) et `GET /metrics/{metric}?period=` (cache = 1 step, borné 15 s–1 h ; 503 JSON si VM KO, jamais mis en cache).
-- Live : une seule boucle serveur interroge VM et diffuse via Reverb **uniquement si un client est abonné** ; jamais de queue worker pour ça (`ShouldBroadcastNow`).
+- Live ✅ : `occ:live` toutes les `occ.live.interval` s (`OCC_LIVE_INTERVAL`, 15) → `ReverbChannels::occupied('private-metrics')` (API HTTP Pusher de Reverb, locale) → si occupé seulement : `Dashboard::live()` (1 requête VM) → `MetricsUpdated` (`ShouldBroadcastNow`, pas de queue) sur le canal privé `metrics`. Payload ~1,5 Ko : valeurs brutes (`values`, `tiles[].raw`) + tuiles/système/stockage **déjà formatés** (pas de seuils en JS). Erreurs VM/Reverb : loguées au changement d'état seulement. SIGTERM propre (pcntl).
+- Front live : config injectée à l'exécution (`<meta name="occ-live">` : clé, port client `OCC_WS_CLIENT_PORT` — vide = même origine via NGINX —, délai `OCC_LIVE_HIDDEN_TIMEOUT`), pas de `VITE_*` (assets buildés sans `.env`). Onglet caché → WS fermé après le délai → plus d'abonné → la boucle n'interroge plus VM.
 - Actions (Docker/systemd/reboot) : app → docker-proxy / host-agent, protégées par auth + confirmation UI.
 
 ## Budget ressources (règles)
@@ -81,6 +83,7 @@ Toute autre → demander.
 - JS : `app.js` (bootstrap) → `core/components.js` enregistre chaque `components/<nom>.js` comme `Alpine.data('<nom>')` ; `core/modules.js` importe `pages/<nom>.js` pour chaque `[data-module="<nom>"]` (export default reçoit l'élément).
 - Éléments `position: fixed` (modales) dans un parent `backdrop-blur` : téléporter vers `<body>` (`x-teleport`), sinon positionnés par rapport au parent.
 
+- Temps réel (✅ STEP-07) : `core/echo.js` (instance Echo) ; `core/live.js` (`listen(channel, event, cb)`, connexion partagée, pause onglet caché ; évènements document `live:status` → composant `liveStatus` du header, `live:resync` après une coupure → rechargement des sparklines/graphe) ; `pages/dashboard.js` met à jour les `data-*` et réémet `metrics:live` pour `historyChart` (point ajouté en période `1h`). Niveaux visuels pilotés par `data-level` + variantes `group-data-[level=…]`.
 - Dashboard (✅ STEP-06) : design `/designs/2026-12-19-dashboard` **V6 « Sparklines »** : 6 tuiles valeur + mini-courbe 1 h, carte historique unique (onglets Processeur / Mémoire / Réseau / Disque I/O × périodes, choix persistés `occ-history-chart` / `occ-history-period`), carte Système + Stockage.
 - `core/http.js` (`getJson`, 401/419 → rechargement = login) ; `core/format.js` (miroir JS de `MetricFormat`, à garder aligné) ; `resources/js/core/` = briques partagées.
 
@@ -114,4 +117,6 @@ Chaque agent complète : chemin → rôle (1 ligne).
 - `app/Services/Metrics/Dashboard.php` → données de la page (tuiles, stockage, système, onglets des graphes et couleurs, `sparklines()`) ; `MetricFormat` → formatage FR serveur ; `MetricsService::recent()` → plusieurs métriques en 1 `query_range`.
 - `app/Http/Controllers/{Dashboard,Metric}Controller.php`, `app/Http/Requests/MetricRangeRequest.php` ; `config/occ.php` `thresholds` (`[warn, crit]`, env `OCC_THRESHOLD_*` = `warn,crit`).
 - `resources/views/components/metric-tile.blade.php` (tuile + SVG `data-sparkline`, `data-metric` pour le live) ; `resources/js/pages/dashboard.js` (`drawSparkline`) ; `resources/js/components/historyChart.js` (uPlot, état hors proxy Alpine).
+- `app/Console/Commands/OccLive.php` → boucle live ; `app/Events/MetricsUpdated.php` → évènement diffusé (`CHANNEL`) ; `app/Services/Live/ReverbChannels.php` → occupation d'un canal ; `Dashboard::live()` → payload ; `routes/channels.php` → autorisation du canal `metrics`.
+- `config/broadcasting.php` → connexion `reverb` (défauts prod : `127.0.0.1:OCC_WS_PORT` http, timeout 3 s ; dev : `REVERB_HOST=reverb`) ; serveur Reverb configuré par `config` du paquet (non publiée) + options CLI du compose ; `config/occ.php` `live` (interval, hidden_timeout, client_port).
 - `install.sh` → install/mise à jour prod (`.env` interactif, build, migrate, up, `occ:user --if-missing`, prune).

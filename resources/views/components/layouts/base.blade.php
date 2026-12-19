@@ -6,6 +6,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @auth
+        {{-- Real-time config for resources/js/core/echo.js (null port = same origin, through the host NGINX) --}}
+        <meta name="occ-live" content="{{ json_encode(['key' => config('broadcasting.connections.reverb.key'), 'port' => config('occ.live.client_port'), 'hiddenTimeout' => config('occ.live.hidden_timeout')]) }}">
+    @endauth
     <title>{{ $title ? $title.' · ' : '' }}{{ config('app.name') }}</title>
     @include('partials.theme-init')
     @vite(['resources/css/app.css', 'resources/js/app.js'])

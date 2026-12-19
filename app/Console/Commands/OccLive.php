@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Events\MetricsUpdated;
+use App\Services\Live\ReverbChannels;
+use App\Services\Metrics\Dashboard;
+use Closure;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
+use Throwable;
+
+/**
+ * Live loop (dedicated "live" container): every occ.live.interval seconds, if a client is subscribed to the
+ * metrics channel, reads the current values and broadcasts them. Nobody watching → one local Reverb request per tick.
+ */
+class OccLive extends Command
+{
+    protected $signature = 'occ:live {--once : Run a single tick and exit}';
+
+    protected $description = 'Broadcast live dashboard metrics over Reverb while someone is watching';
+
+    /** Above this, exit cleanly and let Docker restart the container (guards against slow leaks). */
+    private const MEMORY_LIMIT = 48 * 1024 * 1024;
+
+    private bool $running = true;
+
+    /** @var array<string, bool> Failing sources: only state changes are logged, not every tick. */
+    private array $failing = [];
+
+    public function handle(Dashboard $dashboard, ReverbChannels $channels): int
+    {
+        $interval = (float) config('occ.live.interval');
+        // Constants only exist with pcntl: resolved lazily by trap() when signals are available.
+        $this->trap(fn () => [SIGTERM, SIGINT], fn () => $this->running = false);
+
+        do {
+            $started = microtime(true);
+            $this->tick($dashboard, $channels);
+
+            if ($this->option('once')) {
+                break;
+            }
+
+            if (memory_get_usage(true) > self::MEMORY_LIMIT) {
+                Log::notice('occ:live: memory limit reached, exiting (restarted by Docker).');
+                break;
+            }
+
+            $wait = $interval - (microtime(true) - $started);
+            if ($wait > 0 && $this->running) {
+                Sleep::usleep((int) ($wait * 1_000_000)); // Interrupted by SIGTERM.
+            }
+        } while ($this->running);
+
+        return self::SUCCESS;
+    }
+
+    private function tick(Dashboard $dashboard, ReverbChannels $channels): void
+    {
+        if (! $this->attempt('Reverb', fn () => $channels->occupied('private-'.MetricsUpdated::CHANNEL))) {
+            return;
+        }
+
+        $payload = $dashboard->live();
+        $this->track('VictoriaMetrics', $payload['available'], 'unavailable');
+
+        $this->attempt('broadcast', function () use ($payload) {
+            event(new MetricsUpdated($payload));
+
+            return true;
+        });
+    }
+
+    /** Runs a step; an exception is logged once (until the source recovers) and counts as false. */
+    private function attempt(string $source, Closure $callback): mixed
+    {
+        try {
+            $result = $callback();
+            $this->track($source, true);
+
+            return $result;
+        } catch (Throwable $e) {
+            $this->track($source, false, $e->getMessage());
+
+            return false;
+        }
+    }
+
+    private function track(string $source, bool $ok, string $error = ''): void
+    {
+        $wasFailing = $this->failing[$source] ?? false;
+
+        if (! $ok && ! $wasFailing) {
+            Log::warning("occ:live: {$source} failed: {$error}");
+        } elseif ($ok && $wasFailing) {
+            Log::info("occ:live: {$source} recovered.");
+        }
+
+        $this->failing[$source] = ! $ok;
+    }
+}

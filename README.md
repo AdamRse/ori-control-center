@@ -29,6 +29,8 @@ Nom d'hôte affiché dans le header : `OCC_HOSTNAME` (vide = hostname système ;
 
 Seuils visuels du tableau de bord (ambre / rouge) : `OCC_THRESHOLD_CPU`, `_CPU_TEMP`, `_MEMORY`, `_SWAP`, `_DISK` au format `warn,crit` (ex. `OCC_THRESHOLD_CPU_TEMP=70,80`) ; non définies = défauts de `config/occ.php`. Valable en dev et en prod (`.env`, puis `./install.sh` en prod).
 
+Temps réel : services `reverb` (WebSocket, port `OCC_WS_CLIENT_PORT`, défaut 8080) et `live` (`occ:live`, pousse les métriques toutes les `OCC_LIVE_INTERVAL` s, défaut 15, **uniquement si un tableau de bord est ouvert**). Onglet caché → WebSocket fermé après `OCC_LIVE_HIDDEN_TIMEOUT` s (défaut 60, `0` = jamais). `.env` existant d'avant STEP-07 : reprendre de `.env.example` `BROADCAST_CONNECTION=reverb` et les lignes `REVERB_*`, `OCC_WS_CLIENT_PORT`, `OCC_LIVE_*`, puis `sail up -d`. Processus longs : après une modif de leur code PHP, `sail restart live reverb`.
+
 Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 
 ### Commandes
@@ -43,6 +45,7 @@ Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 | Shell / MySQL | `sail shell` / `sail mysql` |
 | Compte unique : créer / changer e-mail ou mot de passe | `sail artisan occ:user` (réinitialiser = déconnexion de tous les appareils) |
 | Propositions de design (public) | http://localhost/designs |
+| Logs temps réel | `sail logs -f live reverb` |
 | Historique JSON d'une métrique (connecté) | http://localhost/metrics/cpu?period=24h (`1h` `6h` `24h` `7d` `30d` `1y`) |
 
 Le compose de dev est `.docker/dev/compose.yml` (chargé via `SAIL_FILES` dans `.env` ; `.docker/dev/.env` est un lien vers `.env` pour l'interpolation des variables).
@@ -59,27 +62,27 @@ Cible : Raspberry Pi OS 64 bits (arm64). NGINX et MySQL tournent **sur l'hôte**
   CREATE USER 'occ'@'127.0.0.1' IDENTIFIED BY '<mot-de-passe>';
   GRANT ALL PRIVILEGES ON occ.* TO 'occ'@'127.0.0.1';
   ```
-- NGINX de l'hôte : reverse proxy (TLS) vers `127.0.0.1:${OCC_HTTP_PORT}` → exemple commenté `.docker/nginx/occ.conf.example` (en-têtes `X-Forwarded-*` requis, acceptés seulement depuis `127.0.0.1`).
+- NGINX de l'hôte : reverse proxy (TLS) vers `127.0.0.1:${OCC_HTTP_PORT}` + WebSocket `location /app/` vers `127.0.0.1:${OCC_WS_PORT}` (temps réel) → exemple commenté `.docker/nginx/occ.conf.example` (en-têtes `X-Forwarded-*` requis, acceptés seulement depuis `127.0.0.1`). **Mise à jour depuis une version sans temps réel : ajouter la `location /app/`** (sinon le tableau de bord reste « Hors ligne », sans autre impact).
 
 ### 2. Installation / mise à jour
 ```bash
 git clone git@github.com:AdamRse/ori-control-center.git && cd ori-control-center
-./install.sh          # 1re fois : questions (URL, port, DB_*), puis build, migration, démarrage, création du compte
+./install.sh          # 1re fois : questions (URL, ports HTTP/WebSocket, DB_*), puis build, migration, démarrage, création du compte
 # Mises à jour :
 git pull && ./install.sh
 ```
-`install.sh` (idempotent) : vérifie docker/compose/arch → crée le `.env` de prod s'il manque (mode 600, `APP_KEY` générée, `APP_DEBUG=false`, logs sur stderr) → build de l'image sur le Pi → `migrate --force` → `up -d` + attente du healthcheck `/up` → `occ:user` si aucun compte → suppression des anciennes images OCC.
+`install.sh` (idempotent) : vérifie docker/compose/arch → crée le `.env` de prod s'il manque (mode 600, `APP_KEY` générée, `APP_DEBUG=false`, logs sur stderr) → identifiants Reverb aléatoires si absents, `BROADCAST_CONNECTION=reverb` → build de l'image sur le Pi → `migrate --force` → `up -d` + attente du healthcheck `/up` → `occ:user` si aucun compte → suppression des anciennes images OCC.
 
 Le `.env` de prod est le `.env` racine (monté en lecture seule dans le conteneur) ; après modification : `./install.sh` (les caches Laravel sont reconstruits à chaque démarrage).
 
 ### 3. Exploitation
 | Action | Commande |
 |---|---|
-| État / logs | `docker compose -f .docker/prod/compose.yml ps` / `… logs -f app` |
+| État / logs | `docker compose -f .docker/prod/compose.yml ps` / `… logs -f app` (`reverb`, `live` : temps réel) |
 | Artisan | `docker compose -f .docker/prod/compose.yml exec app php artisan <cmd>` |
 | Compte unique (créer / changer e-mail ou mot de passe) | `… exec app php artisan occ:user` |
-| Redémarrer / arrêter | `… restart app` / `… down` |
+| Redémarrer / arrêter | `… restart app` / `… down` (`… restart reverb live` après modif des réglages temps réel) |
 
-Variables de prod (`.env`) : `OCC_HTTP_PORT` (port local, défaut 8080), `OCC_VM_PORT` / `OCC_NODE_EXPORTER_PORT` (VictoriaMetrics 8428 / node_exporter 9100 sur 127.0.0.1, à changer s'ils sont déjà pris sur le Pi), `OCC_VM_RETENTION` (historique, défaut `1y`, ~300-600 Mo/an ; données dans le volume Docker `occ_occ-vm`), `OCC_UID` (UID de l'utilisateur hôte, écrit par `install.sh`), `APP_URL` (URL publique), `SESSION_SECURE_COOKIE=true` si HTTPS.
+Variables de prod (`.env`) : `OCC_HTTP_PORT` (port local, défaut 8080), `OCC_WS_PORT` (WebSocket Reverb sur 127.0.0.1, défaut 8081), `OCC_LIVE_INTERVAL` / `OCC_LIVE_HIDDEN_TIMEOUT` (voir §Développement), `OCC_VM_PORT` / `OCC_NODE_EXPORTER_PORT` (VictoriaMetrics 8428 / node_exporter 9100 sur 127.0.0.1, à changer s'ils sont déjà pris sur le Pi), `OCC_VM_RETENTION` (historique, défaut `1y`, ~300-600 Mo/an ; données dans le volume Docker `occ_occ-vm`), `OCC_UID` (UID de l'utilisateur hôte, écrit par `install.sh`), `APP_URL` (URL publique), `SESSION_SECURE_COOKIE=true` si HTTPS.
 
 Compte : pas d'inscription ; `occ:user` crée le compte unique ou change son e-mail / mot de passe (relançable, oubli de mot de passe compris).

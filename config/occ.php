@@ -19,6 +19,16 @@ return [
         'scrape_interval' => 15,
     ],
 
+    // Real time (Reverb + occ:live).
+    'live' => [
+        // Seconds between two live updates (VictoriaMetrics only gets new samples every scrape_interval).
+        'interval' => max(1, (int) env('OCC_LIVE_INTERVAL', 15)),
+        // Seconds before a hidden tab closes its WebSocket (0 = never).
+        'hidden_timeout' => max(0, (int) env('OCC_LIVE_HIDDEN_TIMEOUT', 60)),
+        // WebSocket port of the browser; empty = same origin as the page (host NGINX proxies /app).
+        'client_port' => env('OCC_WS_CLIENT_PORT') ?: null,
+    ],
+
     // Visual levels of the dashboard: [warn, crit] per metric key (value >= threshold).
     // Env format: "warn,crit", e.g. OCC_THRESHOLD_CPU_TEMP=70,80.
     'thresholds' => array_map(
