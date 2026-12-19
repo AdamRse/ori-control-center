@@ -21,6 +21,9 @@ docker run --rm -u "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/ch -v "$PWD":/app -
 ```
 App : http://localhost (port `APP_PORT`). Ports déjà pris sur la machine → changer `APP_PORT`, `VITE_PORT`, `FORWARD_DB_PORT` (et `APP_URL`) dans `.env`.
 
+`sail npm run dev` : rechargement à chaud (HMR) sur `VITE_PORT` ; sinon `sail npm run build` après chaque modif front.
+Nom d'hôte affiché dans le header : `OCC_HOSTNAME` (vide = hostname système ; en dev, l'id du conteneur).
+
 Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 
 ### Commandes
@@ -33,6 +36,7 @@ Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 | Tests + lint + build | `sail composer check` |
 | Corriger le style | `sail pint` |
 | Shell / MySQL | `sail shell` / `sail mysql` |
+| Propositions de design | http://localhost/designs |
 
 Le compose de dev est `.docker/dev/compose.yml` (chargé via `SAIL_FILES` dans `.env` ; `.docker/dev/.env` est un lien vers `.env` pour l'interpolation des variables).
 
