@@ -23,6 +23,8 @@ docker run --rm -u "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/ch -v "$PWD":/app -
 App : http://localhost (port `APP_PORT`), tout est derrière `/login` (sauf `/up`). Ports déjà pris sur la machine → changer `APP_PORT`, `VITE_PORT`, `FORWARD_DB_PORT` (et `APP_URL`) dans `.env`.
 
 `sail npm run dev` : rechargement à chaud (HMR) sur `VITE_PORT` ; sinon `sail npm run build` après chaque modif front.
+Métriques : en dev, `node-exporter` mesure **cette machine** (x86), pas le Pi ; mêmes services et requêtes qu'en prod. Interface VictoriaMetrics : http://localhost:8428/vmui (`FORWARD_VM_PORT`). Le réseau `sail` a un subnet fixe `10.89.42.0/24` (l'exporter écoute sur sa passerelle) : en cas de conflit avec un réseau local ou d'erreur « network … needs to be recreated », faire `sail down && sail up -d`.
+
 Nom d'hôte affiché dans le header : `OCC_HOSTNAME` (vide = hostname système ; en dev, l'id du conteneur).
 
 Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
@@ -75,6 +77,6 @@ Le `.env` de prod est le `.env` racine (monté en lecture seule dans le conteneu
 | Compte unique (créer / changer e-mail ou mot de passe) | `… exec app php artisan occ:user` |
 | Redémarrer / arrêter | `… restart app` / `… down` |
 
-Variables de prod (`.env`) : `OCC_HTTP_PORT` (port local, défaut 8080), `OCC_UID` (UID de l'utilisateur hôte, écrit par `install.sh`), `APP_URL` (URL publique), `SESSION_SECURE_COOKIE=true` si HTTPS.
+Variables de prod (`.env`) : `OCC_HTTP_PORT` (port local, défaut 8080), `OCC_VM_PORT` / `OCC_NODE_EXPORTER_PORT` (VictoriaMetrics 8428 / node_exporter 9100 sur 127.0.0.1, à changer s'ils sont déjà pris sur le Pi), `OCC_VM_RETENTION` (historique, défaut `1y`, ~300-600 Mo/an ; données dans le volume Docker `occ_occ-vm`), `OCC_UID` (UID de l'utilisateur hôte, écrit par `install.sh`), `APP_URL` (URL publique), `SESSION_SECURE_COOKIE=true` si HTTPS.
 
 Compte : pas d'inscription ; `occ:user` crée le compte unique ou change son e-mail / mot de passe (relançable, oubli de mot de passe compris).

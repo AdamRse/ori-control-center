@@ -18,8 +18,8 @@ Légende : ✅ en place · ⏳ prévu.
 | Graphes | uPlot | ~50 Ko, rapide pour time series |
 | Temps réel | Laravel Reverb (WebSocket) + Echo | push live ; optimisé (voir §Temps réel) |
 | BDD app | MySQL | users, réglages, alertes |
-| Time series | VictoriaMetrics single-node | ~20-50 Mo RAM, PromQL, compression forte |
-| Collecte | node_exporter (scrapé par VM via `-promscrape.config`) | aucun PHP dans la collecte |
+| Time series | ✅ VictoriaMetrics single-node v1.158.0 | ~20-50 Mo RAM, PromQL, compression forte |
+| Collecte | ✅ node_exporter v1.13.1 (scrapé par VM via `-promscrape.config`) | aucun PHP dans la collecte |
 | Docker | docker-socket-proxy (filtré) | OCC jamais root sur l'hôte |
 | Actions hôte | conteneur `host-agent` privilégié, whitelist stricte | systemd, reboot, vcgencmd |
 | Tests | ✅ PHPUnit, SQLite `:memory:` (phpunit.xml) | rapide, ne dépend pas du conteneur MySQL |
@@ -28,8 +28,8 @@ Légende : ✅ en place · ⏳ prévu.
 ## Conteneurs (prod : `.docker/prod/compose.yml`, projet `occ`)
 - ✅ `app` : FrankenPHP + Laravel (HTTP sur 127.0.0.1:${OCC_HTTP_PORT}), image `occ/app` construite sur le Pi, ~45 Mo RAM au repos (`mem_limit` 256m).
 - `reverb` : même image, `php artisan reverb:start` (127.0.0.1:${OCC_WS_PORT}).
-- `victoriametrics` : rétention `OCC_VM_RETENTION`.
-- `node-exporter` : `pid: host`, rootfs hôte monté RO, collecteurs limités au strict nécessaire.
+- ✅ `victoriametrics` : 127.0.0.1:${OCC_VM_PORT} (8428), rétention `OCC_VM_RETENTION` (1y), volume `occ-vm`, `read_only`, ~45 Mo (`mem_limit` 128m).
+- ✅ `node-exporter` : 127.0.0.1:${OCC_NODE_EXPORTER_PORT} (9100), réseau + `pid` hôte, rootfs RO, collecteurs `cpu meminfo loadavg stat netdev filesystem diskstats hwmon thermal_zone` (filtres fs/interfaces/disques virtuels), ~8 Mo (`mem_limit` 32m).
 - `docker-proxy` : expose l'API Docker filtrée (réseau interne uniquement).
 - `host-agent` : privilégié, réseau interne uniquement, commandes en whitelist.
 - Tous : `mem_limit` explicite, `restart: unless-stopped`, logs avec rotation.
@@ -40,10 +40,13 @@ Image ✅ (`.docker/prod/Dockerfile`, contexte = racine, ignore = `Dockerfile.do
 - Caddy (`.docker/prod/Caddyfile`) : `default_bind 127.0.0.1`, HTTP/1.1 seul, `admin off`, cache long sur `/build/*`.
 - `trustProxies(127.0.0.1, ::1)` (`bootstrap/app.php`) : schéma/hôte/IP client issus de NGINX.
 
+Métriques dev ✅ : mêmes services ; node-exporter (réseau hôte) mesure **la machine de dev (x86)** et écoute sur la passerelle du réseau `sail` (subnet fixe `10.89.42.0/24` → `10.89.42.1`), VM dans `sail` (`OCC_VM_URL=http://victoriametrics:8428`, VMUI sur `FORWARD_VM_PORT`).
+
 Dev ✅ : `.docker/dev/compose.yml` (Sail, projet `occ-dev`) via `SAIL_FILES` dans `.env` ; `.docker/dev/.env` → lien vers `../../.env` (compose lit le `.env` du dossier du fichier compose). Mêmes services + MySQL.
 
 ## Flux de données
-- Métriques : node_exporter ← scrape ← VictoriaMetrics ← (PromQL HTTP API) ← `app/Services/Metrics/` (Http client Laravel).
+- Métriques ✅ : node_exporter ← scrape 15 s ← VictoriaMetrics ← (PromQL HTTP API, POST) ← `app/Services/Metrics/` (Http client Laravel). `scrape.yml` : cible via `%{OCC_NODE_EXPORTER_TARGET}`, `instance="host"`, `metric_relabel_configs` = liste blanche des séries du catalogue (+ CPU mode `idle` seul) → ~60 séries sur le Pi.
+- PromQL compatibles Pi et x86 (temp : `thermal_zone` `cpu-thermal`/`x86_pkg_temp`, repli `hwmon` coretemp/k10temp). Jauges en `avg_over_time` (moyennes sur longues périodes).
 - Historique : requêtes `query_range` avec `step` adapté à la période (jamais de points bruts sur longues périodes).
 - Live : une seule boucle serveur interroge VM et diffuse via Reverb **uniquement si un client est abonné** ; jamais de queue worker pour ça (`ShouldBroadcastNow`).
 - Actions (Docker/systemd/reboot) : app → docker-proxy / host-agent, protégées par auth + confirmation UI.
@@ -102,4 +105,6 @@ Chaque agent complète : chemin → rôle (1 ligne).
 - `layouts/guest.blade.php` → page de connexion (fond `partials/app/background`, partagé avec `layouts/app`) ; `pages/auth/login` ; `resources/js/components/loginForm.js`.
 - `config/occ.php` → `hostname` (`OCC_HOSTNAME`, défaut `gethostname()`).
 - `.docker/prod/` → `Dockerfile`, `compose.yml`, `Caddyfile`, `php.ini`, `entrypoint.sh`, `.env` (lien → `../../.env`) ; `.docker/nginx/occ.conf.example` → vhost NGINX hôte.
+- `.docker/victoriametrics/scrape.yml` → scrape node-exporter + liste blanche des séries (à étendre avec toute nouvelle métrique).
+- `app/Services/Metrics/` → `VictoriaMetricsClient` (`query`/`queryRange`, timeout 3 s, toute erreur → `MetricsUnavailableException`, NaN/Inf → null), `Metric` (enum catalogue : clé, libellé FR, unité brute, PromQL avec fenêtre, `groupBy`), `Period` (1h…1y → step), `MetricsService` (`snapshot()` = 1 requête `union(label_set…)`, `range(Metric, Period)`). Config `occ.metrics.*`.
 - `install.sh` → install/mise à jour prod (`.env` interactif, build, migrate, up, `occ:user --if-missing`, prune).
