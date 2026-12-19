@@ -86,11 +86,14 @@ Objectif : pont sécurisé vers l'hôte ; afficher throttling/sous-tension.
 Plan : `.docs/plans/STEP-08.md` (PHP autonome ; socket Unix + token ; dev = réel + « indisponible » ; live via `occ:live`).
 Dépend : 07.
 
-## ⬜ STEP-09 — Services systemd & alimentation
+## ✅ STEP-09 — Services systemd & alimentation
 Objectif : statut et actions sur services whitelistés ; reboot/arrêt.
-- ⬜ L1 host-agent : `systemctl is-active/status/start/stop/restart` limités à `OCC_SYSTEMD_UNITS` ; `reboot`, `poweroff`.
-- ⬜ L2 Page Services : liste + état + actions (POST, FormRequest, confirmation modale, Gate).
-- ⬜ L3 Actions reboot/arrêt dans le header (double confirmation) ; tests.
+- ✅ L1 host-agent : `systemctl show/start/stop/restart` limités à `OCC_SYSTEMD_UNITS` (whitelist dans l'agent, `--no-block`) ; `reboot`, `poweroff` ; env dev + prod, question `install.sh`.
+- ✅ L2 Page Services : liste + état + actions (POST, FormRequest, confirmation modale, Gate).
+  - ✅ L2.1 Backend + page (rendu serveur, actions `fetch`).
+  - ✅ L2.2 Live : canal `services` via `occ:live`.
+- ✅ L3 Actions reboot/arrêt dans le header (modale + case à cocher) ; tests ; docs.
+Plan : `.docs/plans/STEP-09.md` (état + détails ; modale + case ; live ; whitelist demandée par install.sh).
 Dépend : 08.
 
 ## ⬜ STEP-10 — Conteneurs Docker

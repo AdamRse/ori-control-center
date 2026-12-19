@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Events\MetricsUpdated;
+use App\Events\ServicesUpdated;
+use App\Services\Host\Systemd;
 use App\Services\Live\ReverbChannels;
 use App\Services\Metrics\Dashboard;
 use Closure;
@@ -12,8 +14,9 @@ use Illuminate\Support\Sleep;
 use Throwable;
 
 /**
- * Live loop (dedicated "live" container): every occ.live.interval seconds, if a client is subscribed to the
- * metrics channel, reads the current values and broadcasts them. Nobody watching → one local Reverb request per tick.
+ * Live loop (dedicated "live" container): every occ.live.interval seconds, for each live channel (dashboard metrics,
+ * systemd units) with a subscriber, reads the current values and broadcasts them.
+ * Nobody watching → one local Reverb request per channel and tick.
  */
 class OccLive extends Command
 {
@@ -29,7 +32,7 @@ class OccLive extends Command
     /** @var array<string, bool> Failing sources: only state changes are logged, not every tick. */
     private array $failing = [];
 
-    public function handle(Dashboard $dashboard, ReverbChannels $channels): int
+    public function handle(Dashboard $dashboard, Systemd $systemd, ReverbChannels $channels): int
     {
         $interval = (float) config('occ.live.interval');
         // Constants only exist with pcntl: resolved lazily by trap() when signals are available.
@@ -37,7 +40,8 @@ class OccLive extends Command
 
         do {
             $started = microtime(true);
-            $this->tick($dashboard, $channels);
+            $this->tickMetrics($dashboard, $channels);
+            $this->tickServices($systemd, $channels);
 
             if ($this->option('once')) {
                 break;
@@ -57,7 +61,7 @@ class OccLive extends Command
         return self::SUCCESS;
     }
 
-    private function tick(Dashboard $dashboard, ReverbChannels $channels): void
+    private function tickMetrics(Dashboard $dashboard, ReverbChannels $channels): void
     {
         if (! $this->attempt('Reverb', fn () => $channels->occupied('private-'.MetricsUpdated::CHANNEL))) {
             return;
@@ -68,6 +72,22 @@ class OccLive extends Command
 
         $this->attempt('broadcast', function () use ($payload) {
             event(new MetricsUpdated($payload));
+
+            return true;
+        });
+    }
+
+    /** Agent failures are not logged here: the page shows "Agent hôte injoignable" (payload reachable = false). */
+    private function tickServices(Systemd $systemd, ReverbChannels $channels): void
+    {
+        if (! $this->attempt('Reverb', fn () => $channels->occupied('private-'.ServicesUpdated::CHANNEL))) {
+            return;
+        }
+
+        $payload = $systemd->units();
+
+        $this->attempt('broadcast', function () use ($payload) {
+            event(new ServicesUpdated($payload));
 
             return true;
         });

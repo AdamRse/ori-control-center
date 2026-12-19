@@ -3,6 +3,7 @@
 namespace Tests\Feature\Live;
 
 use App\Events\MetricsUpdated;
+use App\Events\ServicesUpdated;
 use App\Services\Live\ReverbChannels;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Support\Facades\Event;
@@ -18,14 +19,16 @@ class OccLiveTest extends TestCase
         parent::setUp();
 
         config(['occ.metrics.url' => 'http://vm.test:8428']);
-        Event::fake([MetricsUpdated::class]);
+        Event::fake([MetricsUpdated::class, ServicesUpdated::class]);
     }
 
-    private function channelOccupied(bool|RuntimeException $state): void
+    private function channelOccupied(bool|RuntimeException $state, bool $services = false): void
     {
-        $this->mock(ReverbChannels::class, function ($mock) use ($state) {
+        $this->mock(ReverbChannels::class, function ($mock) use ($state, $services) {
             $expectation = $mock->shouldReceive('occupied')->with('private-metrics');
             $state instanceof RuntimeException ? $expectation->andThrow($state) : $expectation->andReturn($state);
+            $expectation = $mock->shouldReceive('occupied')->with('private-services');
+            $state instanceof RuntimeException ? $expectation->andThrow($state) : $expectation->andReturn($services);
         });
     }
 
@@ -50,6 +53,21 @@ class OccLiveTest extends TestCase
 
         Http::assertNothingSent();
         Event::assertNotDispatched(MetricsUpdated::class);
+        Event::assertNotDispatched(ServicesUpdated::class);
+    }
+
+    public function test_services_are_broadcast_alone_when_only_their_channel_is_occupied(): void
+    {
+        config(['occ.systemd_units' => ['nginx'], 'occ.host_agent.token' => 'secret']);
+        Http::fake(['host-agent/units' => Http::response(['units' => [['unit' => 'nginx', 'load' => 'loaded', 'active' => 'failed']]])]);
+        $this->channelOccupied(false, services: true);
+
+        $this->artisan('occ:live', ['--once' => true])->assertSuccessful();
+
+        Event::assertNotDispatched(MetricsUpdated::class);
+        Event::assertDispatched(ServicesUpdated::class, fn (ServicesUpdated $event) => $event->payload['reachable'] === true
+            && $event->payload['units'][0]['state'] === 'En échec');
+        Http::assertSentCount(1);
     }
 
     public function test_current_metrics_are_broadcast_when_the_channel_is_occupied(): void
@@ -110,5 +128,9 @@ class OccLiveTest extends TestCase
         $this->assertEquals([new PrivateChannel('metrics')], $event->broadcastOn());
         $this->assertSame('metrics.updated', $event->broadcastAs());
         $this->assertSame(['ts' => 1], $event->broadcastWith());
+
+        $event = new ServicesUpdated(['units' => []]);
+        $this->assertEquals([new PrivateChannel('services')], $event->broadcastOn());
+        $this->assertSame('services.updated', $event->broadcastAs());
     }
 }

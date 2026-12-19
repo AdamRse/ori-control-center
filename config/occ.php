@@ -38,6 +38,9 @@ return [
         'timeout' => 5,
     ],
 
+    // systemd units shown on the Services page (start/stop/restart). Also enforced by the host-agent (same env).
+    'systemd_units' => array_values(array_filter(array_map('trim', explode(',', (string) env('OCC_SYSTEMD_UNITS', ''))))),
+
     // Visual levels of the dashboard: [warn, crit] per metric key (value >= threshold).
     // Env format: "warn,crit", e.g. OCC_THRESHOLD_CPU_TEMP=70,80.
     'thresholds' => array_map(

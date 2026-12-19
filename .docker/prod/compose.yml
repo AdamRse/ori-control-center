@@ -93,6 +93,7 @@ services:
         environment:
             OCC_AGENT_TOKEN: '${OCC_AGENT_TOKEN:?OCC_AGENT_TOKEN is required (install.sh generates it)}'
             OCC_AGENT_SOCKET_UID: '${OCC_UID:-1000}'
+            OCC_SYSTEMD_UNITS: '${OCC_SYSTEMD_UNITS:-}'
         volumes:
             - 'occ-agent:/run/occ-agent'
             - '../host-agent/agent.php:/opt/occ/agent.php:ro'

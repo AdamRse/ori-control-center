@@ -102,6 +102,7 @@ services:
         environment:
             OCC_AGENT_TOKEN: '${OCC_AGENT_TOKEN:?OCC_AGENT_TOKEN is required (see .env.example)}'
             OCC_AGENT_SOCKET_UID: '${WWWUSER}'
+            OCC_SYSTEMD_UNITS: '${OCC_SYSTEMD_UNITS:-}'
         volumes:
             - 'occ-agent:/run/occ-agent'
             - '../host-agent/agent.php:/opt/occ/agent.php:ro'
