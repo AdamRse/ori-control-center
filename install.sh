@@ -45,6 +45,7 @@ if [ ! -f .env ]; then
     say "Configuration initiale (.env de production)"
     ask app_url "URL publique d'OCC (servie par NGINX)" "https://$(hostname)"
     ask http_port "Port HTTP local (127.0.0.1)" "8080"
+    ask ws_port "Port WebSocket local (127.0.0.1)" "8081"
     ask db_name "Base MySQL" "occ"
     ask db_user "Utilisateur MySQL" "occ"
     while :; do
@@ -65,13 +66,24 @@ if [ ! -f .env ]; then
     set_env DB_USERNAME "$db_user"
     set_env DB_PASSWORD "$db_pass"
     set_env OCC_HTTP_PORT "$http_port"
+    set_env OCC_WS_PORT "$ws_port"
     set_env OCC_VM_URL ''
+    # Reverb: live loop → 127.0.0.1:OCC_WS_PORT, browser → same origin (NGINX /app).
+    set_env REVERB_HOST ''
+    set_env REVERB_PORT ''
+    set_env OCC_WS_CLIENT_PORT ''
     [[ "$app_url" != https://* ]] || set_env SESSION_SECURE_COOKIE true
 fi
 
 chmod 600 .env
 [ -n "$(get_env APP_KEY)" ] || set_env APP_KEY "base64:$(head -c 32 /dev/urandom | base64)"
 set_env OCC_UID "$(id -u)"
+set_env BROADCAST_CONNECTION reverb
+# Reverb credentials: random, generated once (also replaces the dev values of .env.example).
+for key in REVERB_APP_KEY REVERB_APP_SECRET; do
+    case "$(get_env $key)" in '' | occ-dev-*) set_env "$key" "$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')" ;; esac
+done
+[ -n "$(get_env REVERB_APP_ID)" ] || set_env REVERB_APP_ID occ
 
 # --- 3. Build (pulls the latest FrankenPHP base for security fixes) ---
 say "Construction de l'image (quelques minutes au premier lancement)…"

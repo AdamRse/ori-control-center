@@ -70,7 +70,7 @@ Dépend : 05.
 
 ## 🔄 STEP-07 — Temps réel (Reverb)
 Objectif : tuiles et graphes mis à jour en live, coût nul sans client connecté.
-- ⬜ L1 Reverb : service `reverb` dev + prod (même image), canal privé `metrics` (auth), Echo côté front, location WebSocket dans l'exemple nginx.
+- ✅ L1 Reverb : service `reverb` dev + prod (même image), canal privé `metrics` (auth), Echo côté front, location WebSocket dans l'exemple nginx.
 - ⬜ L2 Commande longue `occ:live` : boucle à l'intervalle `OCC_LIVE_INTERVAL` (défaut = scrape), n'interroge VM et ne diffuse (`ShouldBroadcastNow`) que si le canal est occupé ; reconnexion/robustesse, faible empreinte mémoire ; service `live` dev + prod.
 - ⬜ L3 Front : mise à jour des tuiles + ajout de points aux graphes « 1h » ; indicateur de connexion ; repli silencieux si WS coupé ; pause onglet caché (`OCC_LIVE_HIDDEN_TIMEOUT`).
 - ⬜ L4 Décision : `occ:live` en **conteneur dédié** (choix utilisateur) ; docs.

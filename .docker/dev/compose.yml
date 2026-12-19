@@ -50,6 +50,27 @@ services:
             timeout: 5s
         mem_limit: 512m
 
+    # Real-time WebSocket server (Reverb), same image as laravel.test (built by it).
+    reverb:
+        image: occ-dev/app:8.4
+        pull_policy: never
+        command: ['php', 'artisan', 'reverb:start', '--host=0.0.0.0', '--port=8080']
+        ports:
+            - '${OCC_WS_CLIENT_PORT:-8080}:8080'
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+            # Reverb polls the cache every 5 s for reverb:restart: no database query for that.
+            CACHE_STORE: array
+        volumes:
+            - '../..:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            - laravel.test
+        restart: unless-stopped
+        mem_limit: 128m
+
     # Same metrics stack as prod (.docker/prod/compose.yml); measures the dev machine.
     victoriametrics:
         image: victoriametrics/victoria-metrics:v1.158.0
