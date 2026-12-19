@@ -30,6 +30,13 @@ class BroadcastChannelTest extends TestCase
         $this->assertSame("test-key:{$signature}", $response->json('auth'));
     }
 
+    public function test_signed_in_user_can_subscribe_to_services_channel(): void
+    {
+        $this->signIn()
+            ->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-services'])
+            ->assertOk();
+    }
+
     public function test_guest_cannot_subscribe_to_metrics_channel(): void
     {
         $this->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-metrics'])
