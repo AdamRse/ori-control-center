@@ -30,3 +30,10 @@ Format :
 - Fichiers clés : `app/Console/Commands/OccUser.php`, `app/Http/{Controllers,Requests}/Auth/`, `routes/web.php`, `resources/views/pages/auth/login.blade.php`, `tests/Feature/Auth/`.
 - Choix : identifiant e-mail (schéma inchangé, servira aux alertes STEP-11) ; POST classique + Alpine léger (marche sans JS) ; `name` fixé à « Administrateur » (non demandé).
 - Pièges / TODO suivants : nouvelle route de page → la mettre dans le groupe `auth` + l'ajouter à `AuthGuardTest` ; tests de pages : `$this->signIn()`. STEP-04 : `install.sh` doit lancer `occ:user` en interactif (`exec -it`) si aucun user. STEP-07 : canal privé `metrics` → simple `Broadcast::channel` retournant `true` pour l'utilisateur connecté. STEP-12 : changement de mot de passe dans Réglages (réutiliser la logique « déconnexion partout » d'`OccUser`).
+
+## STEP-04 — Conteneurisation prod + install.sh (2026-12-19, branche step-04-prod)
+- Fait : image FrankenPHP multi-stage, `.docker/prod/compose.yml` (`app`, host network, healthcheck, logs rotatifs), `install.sh` idempotent, exemple NGINX, `trustProxies`, `occ:user --if-missing`.
+- Fichiers clés : `.docker/prod/*`, `install.sh`, `.docker/nginx/occ.conf.example`, `tests/Feature/Prod/TrustProxiesTest.php`.
+- Choix : build sans nouvelle image (Composer/Node ajoutés dans les stages de build) ; mode classique ; pas de volume storage ; migration via `compose run` **avant** `up -d` ; `.env` écrit en valeurs entre apostrophes (littérales pour Laravel et Compose, apostrophe refusée dans le mot de passe).
+- Pièges / TODO suivants : build testé en amd64 uniquement (pas d'émulation arm64 ici) → 1er `./install.sh` sur le Pi à valider. Tout service ajouté (STEP-05+) : `network_mode: host`, écoute sur 127.0.0.1, `logging: *logging`, `mem_limit`, mêmes options de sécurité. STEP-07 : `reverb` = même image `occ/app` (`command:` dédiée, entrypoint commun), décommenter la location `/app` de l'exemple NGINX, extension `pcntl` à ajouter dans le stage `base` si nécessaire. Nouvelle extension PHP → stage `base`.
+

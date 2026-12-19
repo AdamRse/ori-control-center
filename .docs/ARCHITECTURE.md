@@ -12,7 +12,7 @@ Légende : ✅ en place · ⏳ prévu.
 | Couche | Choix | Raison |
 |---|---|---|
 | Framework | ✅ Laravel 13, PHP 8.4 (`config.platform.php` = 8.4.0) | demandé ; 8.4 = images/extensions arm64 matures |
-| Runtime prod | FrankenPHP (image officielle) | 1 process PHP+statiques, ARM, proxy simple |
+| Runtime prod | ✅ FrankenPHP `1-php8.4-alpine`, mode classique (`num_threads` 4) | 1 process PHP+statiques, ARM ; worker mode = `laravel/octane` non approuvé |
 | Dev | ✅ Laravel Sail (runtime 8.4) + MySQL 8.4 | demandé |
 | Front | ✅ Blade + Alpine.js 3 + Tailwind 4 (Vite), police système, icônes SVG inline | Blade = structure ; UI dynamique en JS modulaire séparé (voir AGENTS §Front/UI) ; 0 appel externe |
 | Graphes | uPlot | ~50 Ko, rapide pour time series |
@@ -26,13 +26,19 @@ Légende : ✅ en place · ⏳ prévu.
 | Cache/session/queue | ✅ cache/session `database`, queue `sync` | pas de Redis (RAM) sauf besoin prouvé |
 
 ## Conteneurs (prod : `.docker/prod/compose.yml`, projet `occ`)
-- `app` : FrankenPHP + Laravel (HTTP sur 127.0.0.1:${OCC_HTTP_PORT}).
+- ✅ `app` : FrankenPHP + Laravel (HTTP sur 127.0.0.1:${OCC_HTTP_PORT}), image `occ/app` construite sur le Pi, ~45 Mo RAM au repos (`mem_limit` 256m).
 - `reverb` : même image, `php artisan reverb:start` (127.0.0.1:${OCC_WS_PORT}).
 - `victoriametrics` : rétention `OCC_VM_RETENTION`.
 - `node-exporter` : `pid: host`, rootfs hôte monté RO, collecteurs limités au strict nécessaire.
 - `docker-proxy` : expose l'API Docker filtrée (réseau interne uniquement).
 - `host-agent` : privilégié, réseau interne uniquement, commandes en whitelist.
 - Tous : `mem_limit` explicite, `restart: unless-stopped`, logs avec rotation.
+
+Image ✅ (`.docker/prod/Dockerfile`, contexte = racine, ignore = `Dockerfile.dockerignore`) : stages `base` (pdo_mysql) → `vendor` (Composer via `install-php-extensions @composer`, `--no-dev`) → `assets` (Node via `apk`, `npm ci && build`) → `runtime` (OPcache sans `validate_timestamps`, user `occ` à l'UID hôte `OCC_UID`, label `occ.app=occ` pour le prune). Aucune image autre que `dunglas/frankenphp`.
+- `.env` racine monté en `ro` sur `/app/.env` ; l'entrypoint lance `artisan optimize` à chaque démarrage (`bootstrap/cache` vit dans le conteneur). Pas de volume : sessions/cache en BDD, logs `stderr` (json-file 5m×3).
+- Sécurité : `cap_drop: ALL` + `cap_add: NET_BIND_SERVICE` (le binaire frankenphp porte cette file-capability ; la retirer doublerait 60 Mo) + `no-new-privileges`.
+- Caddy (`.docker/prod/Caddyfile`) : `default_bind 127.0.0.1`, HTTP/1.1 seul, `admin off`, cache long sur `/build/*`.
+- `trustProxies(127.0.0.1, ::1)` (`bootstrap/app.php`) : schéma/hôte/IP client issus de NGINX.
 
 Dev ✅ : `.docker/dev/compose.yml` (Sail, projet `occ-dev`) via `SAIL_FILES` dans `.env` ; `.docker/dev/.env` → lien vers `../../.env` (compose lit le `.env` du dossier du fichier compose). Mêmes services + MySQL.
 
@@ -95,3 +101,5 @@ Chaque agent complète : chemin → rôle (1 ligne).
 - `app/Console/Commands/OccUser.php` → commande `occ:user` ; `app/Http/Controllers/Auth/LoginController.php` + `app/Http/Requests/Auth/LoginRequest.php` → login/logout.
 - `layouts/guest.blade.php` → page de connexion (fond `partials/app/background`, partagé avec `layouts/app`) ; `pages/auth/login` ; `resources/js/components/loginForm.js`.
 - `config/occ.php` → `hostname` (`OCC_HOSTNAME`, défaut `gethostname()`).
+- `.docker/prod/` → `Dockerfile`, `compose.yml`, `Caddyfile`, `php.ini`, `entrypoint.sh`, `.env` (lien → `../../.env`) ; `.docker/nginx/occ.conf.example` → vhost NGINX hôte.
+- `install.sh` → install/mise à jour prod (`.env` interactif, build, migrate, up, `occ:user --if-missing`, prune).

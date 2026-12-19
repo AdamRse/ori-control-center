@@ -46,23 +46,35 @@ Le compose de dev est `.docker/dev/compose.yml` (chargé via `SAIL_FILES` dans `
 
 Cible : Raspberry Pi OS 64 bits (arm64). NGINX et MySQL tournent **sur l'hôte** ; OCC (conteneurs) n'écoute que sur `127.0.0.1`.
 
-> L'image de prod, `.docker/prod/compose.yml` et `install.sh` arrivent à l'étape 4 de la roadmap. La procédure ci-dessous est la cible.
-
 ### 1. Prérequis sur le Pi
-- Docker + plugin Compose, git.
+- Docker + plugin Compose, git ; utilisateur (non root) membre du groupe `docker` (`sudo usermod -aG docker $USER`, puis se reconnecter).
 - MySQL de l'hôte (8.x ou MariaDB) : les conteneurs OCC sont en `network_mode: host` et se connectent en **TCP sur `127.0.0.1:3306`** → aucun changement de `bind-address` (le défaut `127.0.0.1` suffit, ne pas l'ouvrir sur le réseau). Créer l'utilisateur pour l'hôte `127.0.0.1` (`'occ'@'localhost'` ne vaut que pour le socket Unix) :
   ```sql
   CREATE DATABASE occ CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
   CREATE USER 'occ'@'127.0.0.1' IDENTIFIED BY '<mot-de-passe>';
   GRANT ALL PRIVILEGES ON occ.* TO 'occ'@'127.0.0.1';
   ```
-- NGINX de l'hôte : reverse proxy (TLS) vers `127.0.0.1:${OCC_HTTP_PORT}` (exemple fourni à l'étape 4).
+- NGINX de l'hôte : reverse proxy (TLS) vers `127.0.0.1:${OCC_HTTP_PORT}` → exemple commenté `.docker/nginx/occ.conf.example` (en-têtes `X-Forwarded-*` requis, acceptés seulement depuis `127.0.0.1`).
 
 ### 2. Installation / mise à jour
 ```bash
 git clone git@github.com:AdamRse/ori-control-center.git && cd ori-control-center
-./install.sh          # 1re fois : crée le .env de prod (APP_KEY, DB_*), build, démarre, migre
+./install.sh          # 1re fois : questions (URL, port, DB_*), puis build, migration, démarrage, création du compte
 # Mises à jour :
 git pull && ./install.sh
 ```
+`install.sh` (idempotent) : vérifie docker/compose/arch → crée le `.env` de prod s'il manque (mode 600, `APP_KEY` générée, `APP_DEBUG=false`, logs sur stderr) → build de l'image sur le Pi → `migrate --force` → `up -d` + attente du healthcheck `/up` → `occ:user` si aucun compte → suppression des anciennes images OCC.
+
+Le `.env` de prod est le `.env` racine (monté en lecture seule dans le conteneur) ; après modification : `./install.sh` (les caches Laravel sont reconstruits à chaque démarrage).
+
+### 3. Exploitation
+| Action | Commande |
+|---|---|
+| État / logs | `docker compose -f .docker/prod/compose.yml ps` / `… logs -f app` |
+| Artisan | `docker compose -f .docker/prod/compose.yml exec app php artisan <cmd>` |
+| Compte unique (créer / changer e-mail ou mot de passe) | `… exec app php artisan occ:user` |
+| Redémarrer / arrêter | `… restart app` / `… down` |
+
+Variables de prod (`.env`) : `OCC_HTTP_PORT` (port local, défaut 8080), `OCC_UID` (UID de l'utilisateur hôte, écrit par `install.sh`), `APP_URL` (URL publique), `SESSION_SECURE_COOKIE=true` si HTTPS.
+
 Compte : pas d'inscription ; `occ:user` crée le compte unique ou change son e-mail / mot de passe (relançable, oubli de mot de passe compris).
