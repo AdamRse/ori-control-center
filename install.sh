@@ -65,6 +65,7 @@ if [ ! -f .env ]; then
     set_env DB_USERNAME "$db_user"
     set_env DB_PASSWORD "$db_pass"
     set_env OCC_HTTP_PORT "$http_port"
+    set_env OCC_VM_URL ''
     [[ "$app_url" != https://* ]] || set_env SESSION_SECURE_COOKIE true
 fi
 
