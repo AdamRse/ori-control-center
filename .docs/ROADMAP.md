@@ -88,7 +88,7 @@ Dépend : 07.
 
 ## 🔄 STEP-09 — Services systemd & alimentation
 Objectif : statut et actions sur services whitelistés ; reboot/arrêt.
-- ⬜ L1 host-agent : `systemctl show/start/stop/restart` limités à `OCC_SYSTEMD_UNITS` (whitelist dans l'agent, `--no-block`) ; `reboot`, `poweroff` ; env dev + prod, question `install.sh`.
+- ✅ L1 host-agent : `systemctl show/start/stop/restart` limités à `OCC_SYSTEMD_UNITS` (whitelist dans l'agent, `--no-block`) ; `reboot`, `poweroff` ; env dev + prod, question `install.sh`.
 - ⬜ L2 Page Services : liste + état + actions (POST, FormRequest, confirmation modale, Gate).
   - ⬜ L2.1 Backend + page (rendu serveur, actions `fetch`).
   - ⬜ L2.2 Live : canal `services` via `occ:live`.

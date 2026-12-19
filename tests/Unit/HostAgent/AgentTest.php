@@ -17,7 +17,8 @@ class AgentTest extends TestCase
     /** @var list<list<string>> */
     private array $commands = [];
 
-    private function agent(?string $output = null): Agent
+    /** @param  list<string>  $units */
+    private function agent(?string $output = null, array $units = []): Agent
     {
         return new Agent(
             'secret',
@@ -27,6 +28,7 @@ class AgentTest extends TestCase
                 return $output;
             },
             fn (string $message) => $this->logs[] = $message,
+            $units,
         );
     }
 
@@ -105,6 +107,87 @@ class AgentTest extends TestCase
         $this->assertSame([200, ['throttled' => null, 'temp' => null]], [$status, $body]);
         $this->assertSame([['vcgencmd', 'get_throttled'], ['vcgencmd', 'measure_temp']], array_slice($this->commands, 0, 2));
         $this->assertSame(['command failed: throttled', 'command failed: temp'], $this->logs);
+    }
+
+    public function test_units_parses_systemctl_show_in_whitelist_order(): void
+    {
+        $output = "Description=A high performance web server\nLoadState=loaded\nActiveState=active\nSubState=running\n"
+            ."UnitFileState=enabled\nActiveEnterTimestamp=@1800000000\nMemoryCurrent=7340032\n\n"
+            ."Description=mysql.service\nLoadState=not-found\nActiveState=inactive\nSubState=dead\n"
+            ."UnitFileState=\nActiveEnterTimestamp=\nMemoryCurrent=[not set]\n";
+
+        [$status, $body] = $this->agent($output, ['nginx', 'mysql'])->handle(self::request('/units'));
+
+        $this->assertSame(200, $status);
+        $this->assertSame(['systemctl', 'show', '--no-pager', '--timestamp=unix',
+            '--property=Description,LoadState,ActiveState,SubState,UnitFileState,ActiveEnterTimestamp,MemoryCurrent',
+            '--', 'nginx', 'mysql'], $this->commands[0]);
+        $this->assertSame([
+            'unit' => 'nginx', 'description' => 'A high performance web server', 'load' => 'loaded', 'active' => 'active',
+            'sub' => 'running', 'enabled' => 'enabled', 'since' => 1_800_000_000, 'memory' => 7_340_032,
+        ], $body['units'][0]);
+        $this->assertSame(['not-found', null, null, null], [$body['units'][1]['load'], $body['units'][1]['enabled'], $body['units'][1]['since'], $body['units'][1]['memory']]);
+    }
+
+    public function test_units_without_whitelist_runs_nothing(): void
+    {
+        $this->assertSame([200, ['units' => []]], $this->agent()->handle(self::request('/units')));
+        $this->assertSame([], $this->commands);
+    }
+
+    public function test_units_reports_a_failing_systemctl(): void
+    {
+        $this->assertSame(502, $this->agent(null, ['nginx'])->handle(self::request('/units'))[0]);
+    }
+
+    public function test_invalid_unit_names_are_dropped_from_the_whitelist(): void
+    {
+        $agent = $this->agent('', ['nginx', '--force', 'a b', '../x', 'getty@tty1.service']);
+
+        $agent->handle(self::request('/units'));
+
+        $this->assertSame(['--', 'nginx', 'getty@tty1.service'], array_slice($this->commands[0], -3));
+        $this->assertSame(['invalid unit ignored: --force', 'invalid unit ignored: a b', 'invalid unit ignored: ../x'], $this->logs);
+        $this->assertSame(['nginx', 'mysql'], Agent::parseUnits(' nginx, ,mysql '));
+    }
+
+    public function test_whitelisted_unit_actions_are_queued_without_blocking(): void
+    {
+        $agent = $this->agent('', ['nginx', 'getty@tty1.service']);
+
+        $this->assertSame([202, ['unit' => 'nginx', 'action' => 'restart']], $agent->handle(self::request('/units/nginx/restart', method: 'POST')));
+        $this->assertSame(202, $agent->handle(self::request('/units/getty%40tty1.service/stop', method: 'POST'))[0]);
+        $this->assertSame([
+            ['systemctl', '--no-block', '--no-ask-password', 'restart', '--', 'nginx'],
+            ['systemctl', '--no-block', '--no-ask-password', 'stop', '--', 'getty@tty1.service'],
+        ], $this->commands);
+    }
+
+    public function test_unit_actions_outside_the_whitelist_are_refused(): void
+    {
+        $agent = $this->agent('', ['nginx']);
+
+        $this->assertSame(403, $agent->handle(self::request('/units/ssh/stop', method: 'POST'))[0]);
+        $this->assertSame(404, $agent->handle(self::request('/units/nginx/mask', method: 'POST'))[0]);
+        $this->assertSame(404, $agent->handle(self::request('/units/nginx/stop'))[0]);
+        $this->assertSame(404, $agent->handle(self::request('/units/a/b/stop', method: 'POST'))[0]);
+        $this->assertSame([], $this->commands);
+    }
+
+    public function test_failing_unit_action_is_reported(): void
+    {
+        $this->assertSame(502, $this->agent(null, ['nginx'])->handle(self::request('/units/nginx/start', method: 'POST'))[0]);
+    }
+
+    public function test_power_actions_are_queued(): void
+    {
+        $agent = $this->agent('');
+
+        $this->assertSame([202, ['action' => 'reboot']], $agent->handle(self::request('/power/reboot', method: 'POST')));
+        $this->assertSame(202, $agent->handle(self::request('/power/poweroff', method: 'POST'))[0]);
+        $this->assertSame(404, $agent->handle(self::request('/power/reboot'))[0]);
+        $this->assertSame(404, $agent->handle(self::request('/power/halt', method: 'POST'))[0]);
+        $this->assertSame([Agent::COMMANDS['reboot'], Agent::COMMANDS['poweroff']], $this->commands);
     }
 
     public function test_run_returns_stdout_of_a_successful_command_without_shell(): void

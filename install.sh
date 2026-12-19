@@ -48,6 +48,7 @@ if [ ! -f .env ]; then
     ask ws_port "Port WebSocket local (127.0.0.1)" "8081"
     ask db_name "Base MySQL" "occ"
     ask db_user "Utilisateur MySQL" "occ"
+    ask systemd_units "Services systemd pilotables (séparés par des virgules)" "nginx,mysql"
     while :; do
         read -rsp "  Mot de passe MySQL : " db_pass && echo
         [ -n "$db_pass" ] || { warn "Mot de passe requis."; continue; }
@@ -67,6 +68,7 @@ if [ ! -f .env ]; then
     set_env DB_PASSWORD "$db_pass"
     set_env OCC_HTTP_PORT "$http_port"
     set_env OCC_WS_PORT "$ws_port"
+    set_env OCC_SYSTEMD_UNITS "$systemd_units"
     set_env OCC_VM_URL ''
     # Reverb: live loop → 127.0.0.1:OCC_WS_PORT, browser → same origin (NGINX /app).
     set_env REVERB_HOST ''

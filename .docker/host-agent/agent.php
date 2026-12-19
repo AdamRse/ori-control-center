@@ -7,7 +7,8 @@
  | - Minimal HTTP/1.0: "Authorization: Bearer <OCC_AGENT_TOKEN>" checked before anything else.
  | - Whitelisted routes only; host commands are fixed argv lists (never a shell), run in the host
  |   mount namespace (nsenter -t 1 -m) with a timeout.
- | Env: OCC_AGENT_TOKEN (required), OCC_AGENT_SOCKET, OCC_AGENT_SOCKET_UID.
+ | - systemd: only the units of OCC_SYSTEMD_UNITS (comma-separated) can be read or started/stopped/restarted.
+ | Env: OCC_AGENT_TOKEN (required), OCC_AGENT_SOCKET, OCC_AGENT_SOCKET_UID, OCC_SYSTEMD_UNITS.
  */
 
 declare(strict_types=1);
@@ -18,11 +19,20 @@ use Closure;
 
 final class Agent
 {
-    /** Whitelist: "METHOD /path" => handler method. Nothing else is reachable. */
+    /** Whitelist: "METHOD /path" regex => handler method (receives the captures). Nothing else is reachable. */
     private const ROUTES = [
-        'GET /info' => 'info',
-        'GET /status' => 'status',
+        '#^GET /info$#' => 'info',
+        '#^GET /status$#' => 'status',
+        '#^GET /units$#' => 'units',
+        '#^POST /units/([^/]+)/(start|stop|restart)$#' => 'unitAction',
+        '#^POST /power/(reboot|poweroff)$#' => 'power',
     ];
+
+    /** systemctl show properties of GET /units (unix timestamps: systemd >= 251, Raspberry Pi OS 12+). */
+    private const UNIT_PROPERTIES = 'Description,LoadState,ActiveState,SubState,UnitFileState,ActiveEnterTimestamp,MemoryCurrent';
+
+    /** Valid systemd unit name (also rejects anything that could look like an option). */
+    private const UNIT_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9@._:-]*$/';
 
     /** Host commands (fixed argv, run by the runner in the host mount namespace). */
     public const COMMANDS = [
@@ -32,7 +42,13 @@ final class Agent
         // Absolute devicetree path: /proc/device-tree is a symlink.
         'model' => ['cat', '/sys/firmware/devicetree/base/model'],
         'os' => ['cat', '/etc/os-release'],
+        // --no-block: queued by systemd, the agent answers before the host goes down.
+        'reboot' => ['systemctl', '--no-block', '--no-ask-password', 'reboot'],
+        'poweroff' => ['systemctl', '--no-block', '--no-ask-password', 'poweroff'],
     ];
+
+    /** @var list<string> Whitelisted systemd units (OCC_SYSTEMD_UNITS). */
+    private readonly array $units;
 
     /** @var array<string, bool> Failing commands: logged once until they succeed again. */
     private array $failing = [];
@@ -40,12 +56,30 @@ final class Agent
     /**
      * @param  Closure(list<string>): ?string  $runner  runs a host command, stdout or null on failure
      * @param  Closure(string): void  $log
+     * @param  list<string>  $units  whitelisted systemd units; invalid names are dropped (and logged)
      */
     public function __construct(
         private readonly string $token,
         private readonly Closure $runner,
         private readonly Closure $log,
-    ) {}
+        array $units = [],
+    ) {
+        $valid = [];
+        foreach ($units as $unit) {
+            if (preg_match(self::UNIT_PATTERN, $unit)) {
+                $valid[] = $unit;
+            } else {
+                $log("invalid unit ignored: {$unit}");
+            }
+        }
+        $this->units = array_values(array_unique($valid));
+    }
+
+    /** @return list<string> */
+    public static function parseUnits(string $list): array
+    {
+        return array_values(array_filter(array_map('trim', explode(',', $list))));
+    }
 
     /**
      * Handles a raw HTTP request (head only, no body is ever needed).
@@ -69,51 +103,134 @@ final class Agent
             return [401, ['error' => 'unauthorized']];
         }
 
-        $handler = self::ROUTES[$method.' '.parse_url($target, PHP_URL_PATH)] ?? null;
-        if ($handler === null) {
-            ($this->log)("unknown route: {$method} {$target}");
-
-            return [404, ['error' => 'not found']];
+        $route = $method.' '.parse_url($target, PHP_URL_PATH);
+        foreach (self::ROUTES as $pattern => $handler) {
+            if (preg_match($pattern, $route, $params)) {
+                return $this->{$handler}(...array_map('rawurldecode', array_slice($params, 1)));
+            }
         }
 
-        return [200, $this->{$handler}()];
+        ($this->log)("unknown route: {$method} {$target}");
+
+        return [404, ['error' => 'not found']];
     }
 
     /**
      * Static host description. model: Raspberry Pi devicetree model (null elsewhere, e.g. x86).
      *
-     * @return array{model: ?string, os: ?string, kernel: string, arch: string}
+     * @return array{0: int, 1: array{model: ?string, os: ?string, kernel: string, arch: string}}
      */
     private function info(): array
     {
         $model = rtrim((string) $this->command('model'), "\0\r\n\t ");
         preg_match('/^PRETTY_NAME="?([^"\n]*)"?$/m', (string) $this->command('os'), $os);
 
-        return [
+        return [200, [
             'model' => $model === '' ? null : $model,
             'os' => ($os[1] ?? '') === '' ? null : $os[1],
             'kernel' => php_uname('r'), // Shared with the host.
             'arch' => php_uname('m'),
-        ];
+        ]];
     }
 
     /**
      * Firmware state (vcgencmd): throttled bit field (e.g. 0x50005) and SoC temperature in °C; null if unavailable.
      *
-     * @return array{throttled: ?int, temp: ?float}
+     * @return array{0: int, 1: array{throttled: ?int, temp: ?float}}
      */
     private function status(): array
     {
         $throttled = preg_match('/throttled=0x([0-9a-f]+)/i', (string) $this->command('throttled'), $m) ? hexdec($m[1]) : null;
         $temp = preg_match("/temp=(-?[\d.]+)'C/", (string) $this->command('temp'), $t) ? (float) $t[1] : null;
 
-        return ['throttled' => is_int($throttled) ? $throttled : null, 'temp' => $temp];
+        return [200, ['throttled' => is_int($throttled) ? $throttled : null, 'temp' => $temp]];
+    }
+
+    /**
+     * State of the whitelisted units (one systemctl call, blocks in argument order). since: unix time
+     * the unit last became active; memory: bytes. Null when unknown.
+     *
+     * @return array{0: int, 1: array{units: list<array<string, mixed>>}|array{error: string}}
+     */
+    private function units(): array
+    {
+        if ($this->units === []) {
+            return [200, ['units' => []]];
+        }
+
+        $output = $this->exec('units', ['systemctl', 'show', '--no-pager', '--timestamp=unix', '--property='.self::UNIT_PROPERTIES, '--', ...$this->units]);
+        if ($output === null) {
+            return [502, ['error' => 'systemctl failed']];
+        }
+
+        $blocks = preg_split('/\n\s*\n/', trim($output));
+        $units = [];
+        foreach ($this->units as $i => $name) {
+            $props = [];
+            foreach (explode("\n", $blocks[$i] ?? '') as $line) {
+                [$key, $value] = explode('=', $line, 2) + ['', ''];
+                $props[$key] = trim($value);
+            }
+
+            $units[] = [
+                'unit' => $name,
+                'description' => ($props['Description'] ?? '') ?: null,
+                'load' => ($props['LoadState'] ?? '') ?: null,
+                'active' => ($props['ActiveState'] ?? '') ?: null,
+                'sub' => ($props['SubState'] ?? '') ?: null,
+                'enabled' => ($props['UnitFileState'] ?? '') ?: null,
+                'since' => preg_match('/^@(\d+)$/', $props['ActiveEnterTimestamp'] ?? '', $m) && $m[1] !== '0' ? (int) $m[1] : null,
+                'memory' => ctype_digit($props['MemoryCurrent'] ?? '') ? (int) $props['MemoryCurrent'] : null,
+            ];
+        }
+
+        return [200, ['units' => $units]];
+    }
+
+    /**
+     * Queues start/stop/restart of a whitelisted unit (--no-block: the state change arrives with GET /units).
+     *
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    private function unitAction(string $unit, string $action): array
+    {
+        if (! in_array($unit, $this->units, true)) {
+            ($this->log)("unit not allowed: {$action} {$unit}");
+
+            return [403, ['error' => 'unit not allowed']];
+        }
+
+        ($this->log)("{$action} {$unit}");
+
+        return $this->exec("{$action} {$unit}", ['systemctl', '--no-block', '--no-ask-password', $action, '--', $unit]) === null
+            ? [502, ['error' => 'systemctl failed']]
+            : [202, ['unit' => $unit, 'action' => $action]];
+    }
+
+    /**
+     * Queues a host reboot/poweroff (answered before the host actually goes down).
+     *
+     * @return array{0: int, 1: array<string, mixed>}
+     */
+    private function power(string $action): array
+    {
+        ($this->log)($action);
+
+        return $this->command($action) === null
+            ? [502, ['error' => 'systemctl failed']]
+            : [202, ['action' => $action]];
     }
 
     /** Runs a whitelisted host command; failures are logged on state change only. */
     private function command(string $name): ?string
     {
-        $output = ($this->runner)(self::COMMANDS[$name]);
+        return $this->exec($name, self::COMMANDS[$name]);
+    }
+
+    /** @param  list<string>  $argv  built from constants and whitelisted values only */
+    private function exec(string $name, array $argv): ?string
+    {
+        $output = ($this->runner)($argv);
 
         if (($output === null) !== ($this->failing[$name] ?? false)) {
             ($this->log)($output === null ? "command failed: {$name}" : "command recovered: {$name}");
@@ -179,6 +296,7 @@ function serve(): int
         $token,
         static fn (array $argv) => run(['nsenter', '-t', '1', '-m', '--', ...$argv]),
         $log,
+        Agent::parseUnits((string) getenv('OCC_SYSTEMD_UNITS')),
     );
 
     @unlink($path);
@@ -218,7 +336,7 @@ function serve(): int
 
         [$status, $body] = $agent->handle($request);
         $json = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $reason = [200 => 'OK', 401 => 'Unauthorized', 404 => 'Not Found'][$status] ?? 'Error';
+        $reason = [200 => 'OK', 202 => 'Accepted', 401 => 'Unauthorized', 403 => 'Forbidden', 404 => 'Not Found', 502 => 'Bad Gateway'][$status] ?? 'Error';
 
         @fwrite($connection, "HTTP/1.0 {$status} {$reason}\r\nContent-Type: application/json\r\nContent-Length: ".strlen($json)."\r\nConnection: close\r\n\r\n{$json}");
         fclose($connection);
