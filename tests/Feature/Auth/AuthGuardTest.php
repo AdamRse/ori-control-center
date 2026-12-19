@@ -15,9 +15,6 @@ class AuthGuardTest extends TestCase
             'services' => ['/services'],
             'alerts' => ['/alertes'],
             'settings' => ['/reglages'],
-            'designs' => ['/designs'],
-            'design proposal' => ['/designs/2026-12-19-shell-glass'],
-            'design variant' => ['/designs/2026-12-19-shell-glass/v5'],
         ];
     }
 
@@ -35,6 +32,11 @@ class AuthGuardTest extends TestCase
     public function test_health_check_stays_public(): void
     {
         $this->get('/up')->assertOk();
+    }
+
+    public function test_design_proposals_are_public(): void
+    {
+        $this->get('/designs')->assertOk();
     }
 
     public function test_there_is_no_registration_route(): void

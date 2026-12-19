@@ -83,4 +83,37 @@ class MetricsService
             'series' => $series,
         ];
     }
+
+    /**
+     * Recent history of several metrics in one request (union of label_set-tagged range queries), ending now.
+     *
+     * @param  list<Metric>  $metrics
+     * @return array<string, list<array{label: string|null, points: list<array{0: int, 1: float|null}>}>>
+     *
+     * @throws MetricsUnavailableException
+     */
+    public function recent(array $metrics, int $seconds, int $step): array
+    {
+        $window = max($step, self::SNAPSHOT_WINDOW);
+        $queries = array_map(
+            fn (Metric $metric) => sprintf('label_set(%s, "occ_metric", "%s")', $metric->query($window), $metric->value),
+            $metrics,
+        );
+        $end = now()->getTimestamp();
+
+        $recent = array_fill_keys(array_map(fn (Metric $metric) => $metric->value, $metrics), []);
+
+        foreach ($this->client->queryRange('union('.implode(', ', $queries).')', $end - $seconds, $end, $step) as $series) {
+            $metric = Metric::tryFrom($series['labels']['occ_metric'] ?? '');
+
+            if ($metric && isset($recent[$metric->value])) {
+                $recent[$metric->value][] = [
+                    'label' => $metric->groupBy() ? ($series['labels'][$metric->groupBy()] ?? '') : null,
+                    'points' => $series['points'],
+                ];
+            }
+        }
+
+        return $recent;
+    }
 }

@@ -27,6 +27,8 @@ Métriques : en dev, `node-exporter` mesure **cette machine** (x86), pas le Pi ;
 
 Nom d'hôte affiché dans le header : `OCC_HOSTNAME` (vide = hostname système ; en dev, l'id du conteneur).
 
+Seuils visuels du tableau de bord (ambre / rouge) : `OCC_THRESHOLD_CPU`, `_CPU_TEMP`, `_MEMORY`, `_SWAP`, `_DISK` au format `warn,crit` (ex. `OCC_THRESHOLD_CPU_TEMP=70,80`) ; non définies = défauts de `config/occ.php`. Valable en dev et en prod (`.env`, puis `./install.sh` en prod).
+
 Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 
 ### Commandes
@@ -40,7 +42,8 @@ Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 | Corriger le style | `sail pint` |
 | Shell / MySQL | `sail shell` / `sail mysql` |
 | Compte unique : créer / changer e-mail ou mot de passe | `sail artisan occ:user` (réinitialiser = déconnexion de tous les appareils) |
-| Propositions de design (connecté) | http://localhost/designs |
+| Propositions de design (public) | http://localhost/designs |
+| Historique JSON d'une métrique (connecté) | http://localhost/metrics/cpu?period=24h (`1h` `6h` `24h` `7d` `30d` `1y`) |
 
 Le compose de dev est `.docker/dev/compose.yml` (chargé via `SAIL_FILES` dans `.env` ; `.docker/dev/.env` est un lien vers `.env` pour l'interpolation des variables).
 

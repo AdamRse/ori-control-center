@@ -15,7 +15,7 @@ Légende : ✅ en place · ⏳ prévu.
 | Runtime prod | ✅ FrankenPHP `1-php8.4-alpine`, mode classique (`num_threads` 4) | 1 process PHP+statiques, ARM ; worker mode = `laravel/octane` non approuvé |
 | Dev | ✅ Laravel Sail (runtime 8.4) + MySQL 8.4 | demandé |
 | Front | ✅ Blade + Alpine.js 3 + Tailwind 4 (Vite), police système, icônes SVG inline | Blade = structure ; UI dynamique en JS modulaire séparé (voir AGENTS §Front/UI) ; 0 appel externe |
-| Graphes | uPlot | ~50 Ko, rapide pour time series |
+| Graphes | ✅ uPlot 1.6 (chunk chargé à la demande) + sparklines SVG maison | ~50 Ko, rapide pour time series |
 | Temps réel | Laravel Reverb (WebSocket) + Echo | push live ; optimisé (voir §Temps réel) |
 | BDD app | MySQL | users, réglages, alertes |
 | Time series | ✅ VictoriaMetrics single-node v1.158.0 | ~20-50 Mo RAM, PromQL, compression forte |
@@ -48,6 +48,7 @@ Dev ✅ : `.docker/dev/compose.yml` (Sail, projet `occ-dev`) via `SAIL_FILES` da
 - Métriques ✅ : node_exporter ← scrape 15 s ← VictoriaMetrics ← (PromQL HTTP API, POST) ← `app/Services/Metrics/` (Http client Laravel). `scrape.yml` : cible via `%{OCC_NODE_EXPORTER_TARGET}`, `instance="host"`, `metric_relabel_configs` = liste blanche des séries du catalogue (+ CPU mode `idle` seul) → ~60 séries sur le Pi.
 - PromQL compatibles Pi et x86 (temp : `thermal_zone` `cpu-thermal`/`x86_pkg_temp`, repli `hwmon` coretemp/k10temp). Jauges en `avg_over_time` (moyennes sur longues périodes).
 - Historique : requêtes `query_range` avec `step` adapté à la période (jamais de points bruts sur longues périodes).
+- Dashboard ✅ : 1er rendu serveur (`Dashboard::data()` → `snapshot()`, formatage FR `MetricFormat`, niveaux `Metric::level()` selon `occ.thresholds`) ; VM KO → page rendue avec « — » + bandeau. Puis JS : `GET /metrics/sparklines` (1 requête VM `union` en `query_range`, 1 h / 60 s, cache 60 s) et `GET /metrics/{metric}?period=` (cache = 1 step, borné 15 s–1 h ; 503 JSON si VM KO, jamais mis en cache).
 - Live : une seule boucle serveur interroge VM et diffuse via Reverb **uniquement si un client est abonné** ; jamais de queue worker pour ça (`ShouldBroadcastNow`).
 - Actions (Docker/systemd/reboot) : app → docker-proxy / host-agent, protégées par auth + confirmation UI.
 
@@ -80,11 +81,14 @@ Toute autre → demander.
 - JS : `app.js` (bootstrap) → `core/components.js` enregistre chaque `components/<nom>.js` comme `Alpine.data('<nom>')` ; `core/modules.js` importe `pages/<nom>.js` pour chaque `[data-module="<nom>"]` (export default reçoit l'élément).
 - Éléments `position: fixed` (modales) dans un parent `backdrop-blur` : téléporter vers `<body>` (`x-teleport`), sinon positionnés par rapport au parent.
 
+- Dashboard (✅ STEP-06) : design `/designs/2026-12-19-dashboard` **V6 « Sparklines »** : 6 tuiles valeur + mini-courbe 1 h, carte historique unique (onglets Processeur / Mémoire / Réseau / Disque I/O × périodes, choix persistés `occ-history-chart` / `occ-history-period`), carte Système + Stockage.
+- `core/http.js` (`getJson`, 401/419 → rechargement = login) ; `core/format.js` (miroir JS de `MetricFormat`, à garder aligné) ; `resources/js/core/` = briques partagées.
+
 ## Auth (✅ STEP-03)
 - Compte unique (`users`, identifiant e-mail), créé/modifié par `php artisan occ:user` (Laravel Prompts, idempotent ; changement de mot de passe → `remember_token` régénéré + sessions `database` supprimées). Aucune inscription ni reset par e-mail.
-- `routes/web.php` : `login` (`guest`), `logout` + toutes les pages et `/designs` dans un groupe `auth` ; `/up` hors `web.php` (public).
+- `routes/web.php` : `login` (`guest`), `logout` + toutes les pages et `/metrics/*` dans un groupe `auth` ; `/designs` public (données fictives) ; `/up` hors `web.php` (public).
 - Login : POST classique, `LoginRequest` (5 essais / e-mail|IP / 60 s), « se souvenir de moi », redirection `intended` → `dashboard`.
-- Tests : `$this->signIn()` (`tests/TestCase.php`) = user non persisté, pas de BDD requise.
+- Tests : `$this->signIn()` (`tests/TestCase.php`) = user non persisté, pas de BDD requise. `Http::preventStrayRequests()` global : toute page qui interroge VM doit `Http::fake()`.
 
 ## Locale
 ✅ `fr` par défaut (`config/app.php`, `APP_LOCALE`), fallback `en`, timezone `APP_TIMEZONE=Europe/Paris`, faker `fr_FR`. Traductions framework : `lang/fr/`.
@@ -95,7 +99,7 @@ Chaque agent complète : chemin → rôle (1 ligne).
 - `config/occ.php` → réglages OCC (`OCC_*`) ; variables à venir commentées dans `.env.example`.
 - `lang/fr/` → traductions framework (auth, pagination, passwords, validation).
 - `composer.json` script `check` → pint --test, config:clear, phpunit, npm run build.
-- `routes/web.php` → pages (`dashboard` `/`, `docker`, `services`, `alerts` `/alertes`, `settings` `/reglages`) + `/designs`.
+- `routes/web.php` → pages (`dashboard` `/` → `DashboardController`, `metrics.range` / `metrics.sparklines` → `MetricController`, `docker`, `services`, `alerts` `/alertes`, `settings` `/reglages`) + `/designs`.
 - `resources/views/components/layouts/base.blade.php` → document HTML (head, anti-flash, Vite) ; `layouts/app.blade.php` → shell (fond, sidebar, header) ; `partials/app/{sidebar,header}` → menu (liste des entrées) et header (hostname, thème, déconnexion).
 - `resources/views/components/` → `card`, `stat` (jauge, `level` ok/warn/crit, `percent`), `badge`, `button` (`variant`, `href`), `modal-confirm` (évènement `confirmed`, `submit` = soumet le form parent), `icon` (liste des tracés dans le fichier), `theme-switcher`.
 - `resources/views/pages/` → vues des pages.
@@ -107,4 +111,7 @@ Chaque agent complète : chemin → rôle (1 ligne).
 - `.docker/prod/` → `Dockerfile`, `compose.yml`, `Caddyfile`, `php.ini`, `entrypoint.sh`, `.env` (lien → `../../.env`) ; `.docker/nginx/occ.conf.example` → vhost NGINX hôte.
 - `.docker/victoriametrics/scrape.yml` → scrape node-exporter + liste blanche des séries (à étendre avec toute nouvelle métrique).
 - `app/Services/Metrics/` → `VictoriaMetricsClient` (`query`/`queryRange`, timeout 3 s, toute erreur → `MetricsUnavailableException`, NaN/Inf → null), `Metric` (enum catalogue : clé, libellé FR, unité brute, PromQL avec fenêtre, `groupBy`), `Period` (1h…1y → step), `MetricsService` (`snapshot()` = 1 requête `union(label_set…)`, `range(Metric, Period)`). Config `occ.metrics.*`.
+- `app/Services/Metrics/Dashboard.php` → données de la page (tuiles, stockage, système, onglets des graphes et couleurs, `sparklines()`) ; `MetricFormat` → formatage FR serveur ; `MetricsService::recent()` → plusieurs métriques en 1 `query_range`.
+- `app/Http/Controllers/{Dashboard,Metric}Controller.php`, `app/Http/Requests/MetricRangeRequest.php` ; `config/occ.php` `thresholds` (`[warn, crit]`, env `OCC_THRESHOLD_*` = `warn,crit`).
+- `resources/views/components/metric-tile.blade.php` (tuile + SVG `data-sparkline`, `data-metric` pour le live) ; `resources/js/pages/dashboard.js` (`drawSparkline`) ; `resources/js/components/historyChart.js` (uPlot, état hors proxy Alpine).
 - `install.sh` → install/mise à jour prod (`.env` interactif, build, migrate, up, `occ:user --if-missing`, prune).
