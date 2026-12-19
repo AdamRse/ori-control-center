@@ -24,3 +24,9 @@ Format :
 - Fichiers clés : `resources/views/components/layouts/app.blade.php`, `resources/views/components/*`, `resources/js/{core,components,pages}/`, `app/Services/Designs/DesignCatalog.php`.
 - Choix : police système et icônes SVG inline (aucune dépendance, aucun appel externe) ; sidebar repliable (desktop) + tiroir (mobile/tablette) ; déconnexion affichée seulement si la route `logout` existe (STEP-03) ; `/designs` public pour l'instant (sera derrière l'auth en STEP-03).
 - Pièges / TODO suivants : `stat` n'a pas encore de hook live (STEP-07 : ajouter un attribut d'identification). Modales et éléments fixes : `x-teleport="body"` à cause des `backdrop-blur`. Blade inline : un texte collé à `</x-slot>` casse `@endslot` (laisser un espace/saut de ligne).
+
+## STEP-03 — Authentification mono-utilisateur (2026-12-19, branche step-03-auth)
+- Fait : `occ:user` (création/modif du compte unique), login/logout (rate limit, remember me, page Néon `layouts/guest`), groupe `auth` sur toutes les routes (dont `/designs`).
+- Fichiers clés : `app/Console/Commands/OccUser.php`, `app/Http/{Controllers,Requests}/Auth/`, `routes/web.php`, `resources/views/pages/auth/login.blade.php`, `tests/Feature/Auth/`.
+- Choix : identifiant e-mail (schéma inchangé, servira aux alertes STEP-11) ; POST classique + Alpine léger (marche sans JS) ; `name` fixé à « Administrateur » (non demandé).
+- Pièges / TODO suivants : nouvelle route de page → la mettre dans le groupe `auth` + l'ajouter à `AuthGuardTest` ; tests de pages : `$this->signIn()`. STEP-04 : `install.sh` doit lancer `occ:user` en interactif (`exec -it`) si aucun user. STEP-07 : canal privé `metrics` → simple `Broadcast::channel` retournant `true` pour l'utilisateur connecté. STEP-12 : changement de mot de passe dans Réglages (réutiliser la logique « déconnexion partout » d'`OccUser`).

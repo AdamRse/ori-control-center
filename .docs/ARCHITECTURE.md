@@ -71,6 +71,12 @@ Toute autre → demander.
 - JS : `app.js` (bootstrap) → `core/components.js` enregistre chaque `components/<nom>.js` comme `Alpine.data('<nom>')` ; `core/modules.js` importe `pages/<nom>.js` pour chaque `[data-module="<nom>"]` (export default reçoit l'élément).
 - Éléments `position: fixed` (modales) dans un parent `backdrop-blur` : téléporter vers `<body>` (`x-teleport`), sinon positionnés par rapport au parent.
 
+## Auth (✅ STEP-03)
+- Compte unique (`users`, identifiant e-mail), créé/modifié par `php artisan occ:user` (Laravel Prompts, idempotent ; changement de mot de passe → `remember_token` régénéré + sessions `database` supprimées). Aucune inscription ni reset par e-mail.
+- `routes/web.php` : `login` (`guest`), `logout` + toutes les pages et `/designs` dans un groupe `auth` ; `/up` hors `web.php` (public).
+- Login : POST classique, `LoginRequest` (5 essais / e-mail|IP / 60 s), « se souvenir de moi », redirection `intended` → `dashboard`.
+- Tests : `$this->signIn()` (`tests/TestCase.php`) = user non persisté, pas de BDD requise.
+
 ## Locale
 ✅ `fr` par défaut (`config/app.php`, `APP_LOCALE`), fallback `en`, timezone `APP_TIMEZONE=Europe/Paris`, faker `fr_FR`. Traductions framework : `lang/fr/`.
 
@@ -81,9 +87,11 @@ Chaque agent complète : chemin → rôle (1 ligne).
 - `lang/fr/` → traductions framework (auth, pagination, passwords, validation).
 - `composer.json` script `check` → pint --test, config:clear, phpunit, npm run build.
 - `routes/web.php` → pages (`dashboard` `/`, `docker`, `services`, `alerts` `/alertes`, `settings` `/reglages`) + `/designs`.
-- `resources/views/components/layouts/base.blade.php` → document HTML (head, anti-flash, Vite) ; `layouts/app.blade.php` → shell (fond, sidebar, header) ; `partials/app/{sidebar,header}` → menu (liste des entrées) et header (hostname, thème, déconnexion si route `logout`).
+- `resources/views/components/layouts/base.blade.php` → document HTML (head, anti-flash, Vite) ; `layouts/app.blade.php` → shell (fond, sidebar, header) ; `partials/app/{sidebar,header}` → menu (liste des entrées) et header (hostname, thème, déconnexion).
 - `resources/views/components/` → `card`, `stat` (jauge, `level` ok/warn/crit, `percent`), `badge`, `button` (`variant`, `href`), `modal-confirm` (évènement `confirmed`, `submit` = soumet le form parent), `icon` (liste des tracés dans le fichier), `theme-switcher`.
 - `resources/views/pages/` → vues des pages.
 - `resources/js/components/` → `appShell` (tiroir mobile + sidebar repliée, `occ-sidebar-collapsed`), `themeSwitcher`, `confirmModal` ; `resources/js/core/theme.js` ; `resources/js/pages/designs.js` (mise à l'échelle des iframes).
 - `app/Services/Designs/DesignCatalog.php` + `DesignController` → découverte des propositions `resources/views/designs/<AAAA-MM-JJ>-<slug>/v<N>.blade.php` (1re ligne `{{-- libellé --}}` = libellé ; autres fichiers, ex. `_shell.blade.php`, ignorés) ; vues de la visionneuse : `resources/views/design-viewer/`.
+- `app/Console/Commands/OccUser.php` → commande `occ:user` ; `app/Http/Controllers/Auth/LoginController.php` + `app/Http/Requests/Auth/LoginRequest.php` → login/logout.
+- `layouts/guest.blade.php` → page de connexion (fond `partials/app/background`, partagé avec `layouts/app`) ; `pages/auth/login` ; `resources/js/components/loginForm.js`.
 - `config/occ.php` → `hostname` (`OCC_HOSTNAME`, défaut `gethostname()`).
