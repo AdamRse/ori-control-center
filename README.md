@@ -40,7 +40,7 @@ Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 | Corriger le style | `sail pint` |
 | Shell / MySQL | `sail shell` / `sail mysql` |
 | Compte unique : créer / changer e-mail ou mot de passe | `sail artisan occ:user` (réinitialiser = déconnexion de tous les appareils) |
-| Propositions de design (connecté) | http://localhost/designs |
+| Propositions de design (public) | http://localhost/designs |
 
 Le compose de dev est `.docker/dev/compose.yml` (chargé via `SAIL_FILES` dans `.env` ; `.docker/dev/.env` est un lien vers `.env` pour l'interpolation des variables).
 

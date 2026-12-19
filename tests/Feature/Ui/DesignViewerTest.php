@@ -13,7 +13,6 @@ class DesignViewerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->signIn();
 
         $this->dir = storage_path('framework/testing/designs');
         File::deleteDirectory($this->dir);

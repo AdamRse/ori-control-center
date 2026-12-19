@@ -82,7 +82,7 @@ Toute autre → demander.
 
 ## Auth (✅ STEP-03)
 - Compte unique (`users`, identifiant e-mail), créé/modifié par `php artisan occ:user` (Laravel Prompts, idempotent ; changement de mot de passe → `remember_token` régénéré + sessions `database` supprimées). Aucune inscription ni reset par e-mail.
-- `routes/web.php` : `login` (`guest`), `logout` + toutes les pages et `/designs` dans un groupe `auth` ; `/up` hors `web.php` (public).
+- `routes/web.php` : `login` (`guest`), `logout` + toutes les pages dans un groupe `auth` ; `/designs` public (données fictives) ; `/up` hors `web.php` (public).
 - Login : POST classique, `LoginRequest` (5 essais / e-mail|IP / 60 s), « se souvenir de moi », redirection `intended` → `dashboard`.
 - Tests : `$this->signIn()` (`tests/TestCase.php`) = user non persisté, pas de BDD requise.
 
