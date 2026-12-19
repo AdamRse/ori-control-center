@@ -31,11 +31,11 @@ Objectif : layout de l'app, design system minimal.
 Plan : `.docs/plans/STEP-02.md` (police système, icônes SVG inline, design V5 « Néon » de `2026-12-19-shell-glass`).
 Dépend : 01.
 
-## 🔄 STEP-03 — Authentification mono-utilisateur
+## ✅ STEP-03 — Authentification mono-utilisateur
 Objectif : tout l'app derrière login ; pas d'inscription.
 - ✅ L1 Commande `occ:user` (création / modification e-mail + mot de passe, interactive, idempotente, 1 seul user ; reset → déconnexion partout).
 - ✅ L2 Login/logout : contrôleur + `LoginRequest` (rate limiting), « se souvenir de moi », vue FR (layout `guest` Néon, composant `loginForm`).
-- ⬜ L3 Middleware `auth` sur toutes les routes sauf login et `/up` (dont `/designs`) ; tests Feature ; docs.
+- ✅ L3 Middleware `auth` sur toutes les routes sauf login et `/up` (dont `/designs`) ; tests Feature ; docs.
 Plan : `.docs/plans/STEP-03.md` (identifiant e-mail ; style Néon ; POST classique + Alpine).
 Dépend : 02.
 

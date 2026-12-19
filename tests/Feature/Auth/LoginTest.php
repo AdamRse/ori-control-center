@@ -24,7 +24,9 @@ class LoginTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->withSession(['url.intended' => url('/docker')])->post('/login', ['email' => $user->email, 'password' => 'password'])
+        $this->get('/docker')->assertRedirect('/login');
+
+        $this->post('/login', ['email' => $user->email, 'password' => 'password'])
             ->assertRedirect('/docker');
 
         $this->assertAuthenticatedAs($user);
