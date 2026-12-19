@@ -75,4 +75,25 @@ class OccUserTest extends TestCase
 
         $this->assertSame(0, User::count());
     }
+
+    public function test_if_missing_does_nothing_when_the_account_exists(): void
+    {
+        User::factory()->create(['email' => 'admin@example.com']);
+
+        $this->artisan('occ:user', ['--if-missing' => true])
+            ->doesntExpectOutputToContain('Compte existant')
+            ->assertSuccessful();
+
+        $this->assertSame('admin@example.com', User::sole()->email);
+    }
+
+    public function test_if_missing_creates_the_account_when_there_is_none(): void
+    {
+        $this->artisan('occ:user', ['--if-missing' => true])
+            ->expectsQuestion('E-mail', 'admin@example.com')
+            ->expectsQuestion('Mot de passe', 'secret-pass')
+            ->expectsQuestion('Confirmation du mot de passe', 'secret-pass')
+            ->expectsOutputToContain('Compte créé.')
+            ->assertSuccessful();
+    }
 }

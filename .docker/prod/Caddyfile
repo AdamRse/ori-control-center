@@ -1,0 +1,28 @@
+# FrankenPHP for OCC: plain HTTP on loopback only, TLS is done by the host NGINX.
+{
+	admin off
+	auto_https off
+	skip_install_trust
+	default_bind {$OCC_BIND:127.0.0.1}
+
+	# HTTP/2-3 need TLS, which NGINX terminates.
+	servers {
+		protocols h1
+	}
+
+	frankenphp {
+		# Classic mode (worker mode would need laravel/octane). Few threads: low RAM, single user.
+		num_threads {$OCC_PHP_THREADS:4}
+	}
+}
+
+:{$OCC_HTTP_PORT:8080} {
+	root /app/public
+	encode zstd gzip
+
+	# Fingerprinted Vite assets: cache for a year.
+	@build path /build/*
+	header @build Cache-Control "public, max-age=31536000, immutable"
+
+	php_server
+}

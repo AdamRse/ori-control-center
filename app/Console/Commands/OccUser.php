@@ -19,13 +19,19 @@ use function Laravel\Prompts\text;
  */
 class OccUser extends Command
 {
-    protected $signature = 'occ:user {--email= : Adresse e-mail du compte}';
+    protected $signature = 'occ:user
+        {--email= : Adresse e-mail du compte}
+        {--if-missing : Ne fait rien si le compte existe déjà (utilisé par install.sh)}';
 
     protected $description = 'Crée le compte unique OCC ou modifie son e-mail / mot de passe';
 
     public function handle(): int
     {
         $user = User::query()->oldest('id')->first();
+
+        if ($user && $this->option('if-missing')) {
+            return self::SUCCESS;
+        }
 
         if ($user) {
             $this->components->info("Compte existant : {$user->email}");
