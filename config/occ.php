@@ -19,4 +19,17 @@ return [
         'scrape_interval' => 15,
     ],
 
+    // Visual levels of the dashboard: [warn, crit] per metric key (value >= threshold).
+    // Env format: "warn,crit", e.g. OCC_THRESHOLD_CPU_TEMP=70,80.
+    'thresholds' => array_map(
+        fn (string $pair) => array_map('floatval', explode(',', $pair, 2)) + [1 => INF],
+        [
+            'cpu' => env('OCC_THRESHOLD_CPU', '75,90'),
+            'cpu_temp' => env('OCC_THRESHOLD_CPU_TEMP', '70,80'),
+            'memory' => env('OCC_THRESHOLD_MEMORY', '80,90'),
+            'swap' => env('OCC_THRESHOLD_SWAP', '50,80'),
+            'disk_usage' => env('OCC_THRESHOLD_DISK', '80,90'),
+        ],
+    ),
+
 ];

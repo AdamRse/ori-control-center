@@ -1,0 +1,79 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class DashboardTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['occ.metrics.url' => 'http://vm.test:8428']);
+        $this->signIn();
+    }
+
+    private function fakeSnapshot(array $values): void
+    {
+        $result = [];
+        foreach ($values as $key => $value) {
+            foreach ((array) $value as $mount => $v) {
+                $result[] = ['metric' => ['occ_metric' => $key] + (is_array($value) ? ['mountpoint' => $mount] : []), 'value' => [1, (string) $v]];
+            }
+        }
+
+        Http::fake(['vm.test:8428/api/v1/query' => Http::response(['status' => 'success', 'data' => ['resultType' => 'vector', 'result' => $result]])]);
+    }
+
+    public function test_tiles_show_current_values_with_levels(): void
+    {
+        $this->fakeSnapshot([
+            'cpu_temp' => 52.34, 'cpu' => 92, 'memory' => 78, 'memory_used' => 3.1 * 1024 ** 3, 'memory_total' => 4 * 1024 ** 3,
+            'disk_usage' => ['/' => 87, '/boot/firmware' => 14], 'net_rx' => 1.24 * 1024 ** 2, 'net_tx' => 182 * 1024,
+            'load1' => 0.42, 'load5' => 0.38, 'load15' => 0.35, 'uptime' => 12 * 86400 + 4 * 3600,
+        ]);
+
+        $this->get('/')->assertOk()
+            ->assertDontSee('Métriques indisponibles')
+            ->assertSeeInOrder(['Température CPU', '52,3', '°C', 'seuils 70 / 80'], false)
+            ->assertSee('data-metric="cpu" data-level="crit"', false)
+            ->assertSee('data-metric="memory" data-level="ok"', false)
+            ->assertSee('data-metric="disk_usage" data-level="warn"', false)
+            ->assertSeeInOrder(['Mémoire', '78', '3,10 / 4,00', 'Go'], false)
+            ->assertSee('non configuré')
+            ->assertSeeInOrder(['Réseau ↓', '1,24', 'Mo/s', '↑ 182'], false)
+            ->assertSeeInOrder(['En ligne depuis', '12', 'j 4', 'h', '0,42 · 0,38 · 0,35'], false)
+            ->assertSeeInOrder(['Stockage', '/', '87', '/boot/firmware', '14'], false);
+    }
+
+    public function test_page_still_renders_when_metrics_are_unavailable(): void
+    {
+        Http::fake(['*' => Http::response('', 503)]);
+
+        $this->get('/')->assertOk()
+            ->assertSee('Métriques indisponibles')
+            ->assertSee('data-metric="cpu" data-level="ok"', false)
+            ->assertSee('—')
+            ->assertDontSee('non configuré');
+    }
+
+    public function test_thresholds_can_be_changed_in_config(): void
+    {
+        config(['occ.thresholds.cpu' => [10.0, 20.0]]);
+        $this->fakeSnapshot(['cpu' => 15]);
+
+        $this->get('/')->assertSee('data-metric="cpu" data-level="warn"', false);
+    }
+
+    public function test_history_chart_receives_tabs_and_periods(): void
+    {
+        $this->fakeSnapshot([]);
+
+        $this->get('/')->assertOk()
+            ->assertSeeInOrder(['Processeur', 'Mémoire', 'Réseau', 'Disque (I/O)'])
+            ->assertSeeInOrder(['1 h', '6 h', '24 h', '7 j', '30 j', '1 an'])
+            ->assertSee('&quot;metric&quot;:&quot;cpu_temp&quot;', false);
+    }
+}

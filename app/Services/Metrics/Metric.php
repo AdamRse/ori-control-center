@@ -59,6 +59,19 @@ enum Metric: string
         };
     }
 
+    /** Visual level ok|warn|crit of a value, from config occ.thresholds ([warn, crit]); always ok without thresholds. */
+    public function level(?float $value): string
+    {
+        [$warn, $crit] = config("occ.thresholds.{$this->value}") ?? [INF, INF];
+
+        return match (true) {
+            $value === null => 'ok',
+            $value >= $crit => 'crit',
+            $value >= $warn => 'warn',
+            default => 'ok',
+        };
+    }
+
     /** Label splitting the metric into several series (null = single value). */
     public function groupBy(): ?string
     {

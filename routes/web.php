@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DesignController;
 use App\Services\Designs\DesignCatalog;
 use Illuminate\Support\Facades\Route;
@@ -23,7 +24,7 @@ Route::controller(DesignController::class)->prefix('designs')->name('designs.')-
 // Everything below requires the account (/up stays public, see bootstrap/app.php).
 Route::middleware('auth')->group(function () {
     // App pages (content arrives with the matching roadmap steps).
-    Route::view('/', 'pages.dashboard')->name('dashboard');
+    Route::get('/', DashboardController::class)->name('dashboard');
     Route::view('/docker', 'pages.docker')->name('docker');
     Route::view('/services', 'pages.services')->name('services');
     Route::view('/alertes', 'pages.alerts')->name('alerts');

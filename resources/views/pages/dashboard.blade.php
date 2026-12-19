@@ -1,23 +1,77 @@
+{{-- Dashboard (design: /designs/2026-12-19-dashboard, V6 « Sparklines ») --}}
 <x-layouts.app title="Tableau de bord">
-    {{-- Current values (placeholders until metrics collection, STEP-05/06) --}}
+    {{-- Metrics unavailable (VictoriaMetrics down) --}}
+    @unless ($available)
+        <div role="alert" class="flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+            <x-icon name="alert-triangle" class="size-5 shrink-0" />
+            Métriques indisponibles : la base de séries temporelles ne répond pas.
+        </div>
+    @endunless
+
+    {{-- Current values: tiles with sparklines --}}
     <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        @foreach ([['Température CPU', '°C'], ['CPU', '%'], ['Mémoire', 'Go'], ['Disque /', '%'], ['Réseau ↓', 'Mo/s'], ['Charge 1 min', '']] as [$label, $unit])
-            <x-stat :label="$label" value="—" :unit="$unit" />
+        @foreach ($tiles as $tile)
+            <x-metric-tile :metric="$tile['metric']" :label="$tile['label']" :value="$tile['value']" :unit="$tile['unit']" :sub="$tile['sub']" :level="$tile['level']" />
         @endforeach
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-3">
-        {{-- History chart (STEP-06) --}}
-        <x-card title="Historique" class="lg:col-span-2">
-            <div class="grid h-40 place-items-center rounded-xl border border-dashed border-emerald-500/30 text-sm text-slate-500 dark:text-slate-400">
-                Graphes disponibles prochainement.
+    <div class="grid gap-4 xl:grid-cols-3">
+        {{-- History: domain tabs + period selector + chart (resources/js/components/historyChart.js) --}}
+        <x-card class="xl:col-span-2" data-charts="{{ json_encode($charts) }}" data-periods="{{ json_encode($periods) }}" data-url="{{ url('metrics') }}">
+            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                {{-- Domain tabs --}}
+                <div role="tablist" aria-label="Domaine" class="flex flex-wrap gap-1 text-sm">
+                    @foreach ($charts as $key => $chart)
+                        <button type="button" role="tab" x-on:click="setChart('{{ $key }}')" x-bind:aria-selected="chart === '{{ $key }}'"
+                            class="rounded-lg px-3 py-1 opacity-70 transition hover:opacity-100 aria-selected:bg-emerald-500/15 aria-selected:font-medium aria-selected:text-emerald-700 aria-selected:opacity-100 aria-selected:ring-1 aria-selected:ring-emerald-500/40 dark:aria-selected:text-emerald-300">{{ $chart['label'] }}</button>
+                    @endforeach
+                </div>
+
+                {{-- Period selector --}}
+                <div role="group" aria-label="Période" class="inline-flex gap-1 rounded-xl bg-white/50 p-1 text-sm ring-1 ring-emerald-500/20 dark:bg-white/5">
+                    @foreach ($periods as $value => $label)
+                        <button type="button" x-on:click="setPeriod('{{ $value }}')" x-bind:aria-pressed="period === '{{ $value }}'"
+                            class="rounded-lg px-2.5 py-1 whitespace-nowrap tabular-nums opacity-70 transition hover:opacity-100 aria-pressed:bg-emerald-500 aria-pressed:text-white aria-pressed:opacity-100 aria-pressed:shadow aria-pressed:shadow-emerald-500/40">{{ $label }}</button>
+                    @endforeach
+                </div>
+            </div>
+
+            {{-- Legend (current series) --}}
+            <div class="mb-2 flex min-h-4 flex-wrap gap-x-4 gap-y-1 text-xs">
+                <template x-for="series in legend" x-bind:key="series.metric">
+                    <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full" x-bind:style="{ background: series.color }"></span><span x-text="series.label"></span><b class="tabular-nums" x-text="series.last"></b></span>
+                </template>
+            </div>
+
+            {{-- Plot (uPlot) + loading / error overlay --}}
+            <div class="relative h-64">
+                <div x-ref="plot" class="h-full"></div>
+                <p x-show="status !== 'ready'" x-cloak class="absolute inset-0 grid place-items-center text-sm text-slate-500 dark:text-slate-400"
+                    x-text="status === 'error' ? 'Historique indisponible.' : status === 'empty' ? 'Aucune donnée sur cette période.' : 'Chargement…'"></p>
             </div>
         </x-card>
 
-        {{-- Containers summary (STEP-10) --}}
-        <x-card title="Conteneurs">
-            <p class="text-sm text-slate-500 dark:text-slate-400">Aucune donnée pour le moment.</p>
-            <x-button :href="route('docker')" variant="secondary" class="mt-4 w-full">Voir les conteneurs</x-button>
+        {{-- System + storage --}}
+        <x-card title="Système">
+            {{-- System line: uptime, load, memory --}}
+            <dl class="space-y-1 text-sm">
+                <div class="flex justify-between gap-2"><dt class="opacity-70">En ligne depuis</dt><dd class="font-medium tabular-nums">{{ $system['uptime'] }}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="opacity-70">Charge 1 / 5 / 15 min</dt><dd class="font-medium tabular-nums">{{ $system['load'] }}</dd></div>
+                <div class="flex justify-between gap-2"><dt class="opacity-70">Mémoire totale</dt><dd class="font-medium tabular-nums">{{ $system['memory'] }}</dd></div>
+            </dl>
+
+            {{-- Storage: one bar per mountpoint --}}
+            <h3 class="mt-6 mb-3 font-semibold">Stockage</h3>
+            <ul class="space-y-3">
+                @forelse ($disks as $disk)
+                    <li>
+                        <div class="mb-1 flex justify-between gap-2 text-sm"><span class="truncate font-mono">{{ $disk['mount'] }}</span><b @class(['tabular-nums', 'text-amber-500' => $disk['level'] === 'warn', 'text-rose-500' => $disk['level'] === 'crit'])>{{ $disk['value'] }}</b></div>
+                        <div class="h-2 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10"><div @class(['h-full rounded-full', 'bg-emerald-500' => $disk['level'] === 'ok', 'bg-amber-500' => $disk['level'] === 'warn', 'bg-rose-500' => $disk['level'] === 'crit']) style="width: {{ $disk['percent'] }}%"></div></div>
+                    </li>
+                @empty
+                    <li class="text-sm text-slate-500 dark:text-slate-400">Aucune donnée.</li>
+                @endforelse
+            </ul>
         </x-card>
     </div>
 </x-layouts.app>
