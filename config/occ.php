@@ -29,6 +29,15 @@ return [
         'client_port' => env('OCC_WS_CLIENT_PORT') ?: null,
     ],
 
+    // Privileged bridge to the host (host-agent container), reached through its Unix socket (shared volume).
+    'host_agent' => [
+        'socket' => env('OCC_AGENT_SOCKET', '/run/occ-agent/agent.sock'),
+        // Empty = agent considered unavailable (no request).
+        'token' => env('OCC_AGENT_TOKEN'),
+        // Seconds. Host commands time out after 2 s on the agent side.
+        'timeout' => 5,
+    ],
+
     // Visual levels of the dashboard: [warn, crit] per metric key (value >= threshold).
     // Env format: "warn,crit", e.g. OCC_THRESHOLD_CPU_TEMP=70,80.
     'thresholds' => array_map(

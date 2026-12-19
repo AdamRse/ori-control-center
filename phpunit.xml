@@ -32,5 +32,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- host-agent: unavailable unless a test sets a token (then Http::fake its routes). -->
+        <env name="OCC_AGENT_TOKEN" value=""/>
     </php>
 </phpunit>

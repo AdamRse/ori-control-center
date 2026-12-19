@@ -2,7 +2,9 @@
 
 namespace App\Services\Metrics;
 
-/** View data of the dashboard page (tiles, storage, system line, history charts). */
+use App\Services\Host\RaspberryPi;
+
+/** View data of the dashboard page (tiles, storage, system line, Raspberry Pi card, history charts). */
 class Dashboard
 {
     /** Mountpoint shown in the "Disque /" tile and its sparkline. */
@@ -21,31 +23,35 @@ class Dashboard
         'disk' => ['Disque (I/O)', [[Metric::DiskRead, '#14b8a6'], [Metric::DiskWrite, '#f43f5e']]],
     ];
 
-    public function __construct(private readonly MetricsService $metrics) {}
+    public function __construct(
+        private readonly MetricsService $metrics,
+        private readonly RaspberryPi $pi,
+    ) {}
 
     /**
-     * @return array{available: bool, tiles: list<array>, disks: list<array>, system: array<string, string>, charts: array, periods: array<string, string>}
+     * @return array{available: bool, tiles: list<array>, disks: list<array>, system: array<string, string>, pi: array, charts: array, periods: array<string, string>}
      */
     public function data(): array
     {
         return [
             ...$this->state($this->snapshot()),
+            'pi' => $this->pi->card(),
             'charts' => $this->charts(),
             'periods' => array_column(array_map(fn (Period $p) => [$p->value, $p->label()], Period::cases()), 1, 0),
         ];
     }
 
     /**
-     * Live update (occ:live): formatted tiles/system/storage like the first render + raw values for the curves.
+     * Live update (occ:live): formatted tiles/system/storage/Pi status like the first render + raw values for the curves.
      * VictoriaMetrics errors are not reported here (every tick): available = false, the caller logs state changes.
      *
-     * @return array{ts: int, available: bool, values: array<string, mixed>, tiles: list<array>, disks: list<array>, system: array<string, string>}
+     * @return array{ts: int, available: bool, values: array<string, mixed>, tiles: list<array>, disks: list<array>, system: array<string, string>, pi: array}
      */
     public function live(): array
     {
         $snapshot = $this->snapshot(report: false);
 
-        return ['ts' => now()->getTimestamp(), 'values' => $snapshot ?? [], ...$this->state($snapshot)];
+        return ['ts' => now()->getTimestamp(), 'values' => $snapshot ?? [], ...$this->state($snapshot), 'pi' => $this->pi->status()];
     }
 
     /** Current values, null when VictoriaMetrics is unavailable. */

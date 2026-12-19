@@ -81,4 +81,29 @@ class DashboardTest extends TestCase
             ->assertSeeInOrder(['1 h', '6 h', '24 h', '7 j', '30 j', '1 an'])
             ->assertSee('&quot;metric&quot;:&quot;cpu_temp&quot;', false);
     }
+
+    public function test_raspberry_pi_card_shows_host_info_and_power_state(): void
+    {
+        config(['occ.host_agent.token' => 'secret']);
+        Http::fake([
+            'host-agent/info' => Http::response(['model' => 'Raspberry Pi 4 Model B Rev 1.5', 'os' => 'Debian GNU/Linux 12 (bookworm)', 'kernel' => '6.6.51+rpt-rpi-v8', 'arch' => 'aarch64']),
+            'host-agent/status' => Http::response(['throttled' => 0x50000, 'temp' => 55.5]),
+        ]);
+        $this->fakeSnapshot([]);
+
+        $this->get('/')->assertOk()
+            ->assertSeeInOrder(['Raspberry Pi', 'Raspberry Pi 4 Model B Rev 1.5', 'Debian GNU/Linux 12 (bookworm)', '6.6.51+rpt-rpi-v8', '55,5'], false)
+            ->assertSee('data-pi-power data-level="warn"', false)
+            ->assertSee('Incident depuis le démarrage')
+            ->assertSee('Sous-tension, Processeur bridé');
+    }
+
+    public function test_raspberry_pi_card_without_agent(): void
+    {
+        $this->fakeSnapshot([]);
+
+        $this->get('/')->assertOk()
+            ->assertSee('data-pi-power data-level="neutral"', false)
+            ->assertSee('Agent hôte injoignable.');
+    }
 }

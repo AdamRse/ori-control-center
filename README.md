@@ -31,6 +31,8 @@ Seuils visuels du tableau de bord (ambre / rouge) : `OCC_THRESHOLD_CPU`, `_CPU_T
 
 Temps réel : services `reverb` (WebSocket, port `OCC_WS_CLIENT_PORT`, défaut 8080) et `live` (`occ:live`, pousse les métriques toutes les `OCC_LIVE_INTERVAL` s, défaut 15, **uniquement si un tableau de bord est ouvert**). Onglet caché → WebSocket fermé après `OCC_LIVE_HIDDEN_TIMEOUT` s (défaut 60, `0` = jamais). `.env` existant d'avant STEP-07 : reprendre de `.env.example` `BROADCAST_CONNECTION=reverb` et les lignes `REVERB_*`, `OCC_WS_CLIENT_PORT`, `OCC_LIVE_*`, puis `sail up -d`. Processus longs : après une modif de leur code PHP, `sail restart live reverb`.
 
+host-agent (pont privilégié vers l'hôte : infos Raspberry Pi, throttling) : service `host-agent`, sans réseau, joint par socket Unix (volume `occ-agent`) avec le jeton `OCC_AGENT_TOKEN`. En dev (x86), la carte « Raspberry Pi » affiche OS/noyau réels et « Non disponible » pour le reste (pas de `vcgencmd`). `.env` existant d'avant STEP-08 : ajouter `OCC_AGENT_TOKEN=occ-dev-agent-token` (sinon `sail up` refuse de démarrer), puis `sail up -d`. Après modif de `.docker/host-agent/agent.php` : `sail restart host-agent`.
+
 Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 
 ### Commandes
@@ -46,6 +48,7 @@ Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 | Compte unique : créer / changer e-mail ou mot de passe | `sail artisan occ:user` (réinitialiser = déconnexion de tous les appareils) |
 | Propositions de design (public) | http://localhost/designs |
 | Logs temps réel | `sail logs -f live reverb` |
+| Logs / test du host-agent | `sail logs -f host-agent` ; `sail exec laravel.test curl -s --unix-socket /run/occ-agent/agent.sock -H 'Authorization: Bearer occ-dev-agent-token' http://agent/status` |
 | Historique JSON d'une métrique (connecté) | http://localhost/metrics/cpu?period=24h (`1h` `6h` `24h` `7d` `30d` `1y`) |
 
 Le compose de dev est `.docker/dev/compose.yml` (chargé via `SAIL_FILES` dans `.env` ; `.docker/dev/.env` est un lien vers `.env` pour l'interpolation des variables).
@@ -71,18 +74,20 @@ git clone git@github.com:AdamRse/ori-control-center.git && cd ori-control-center
 # Mises à jour :
 git pull && ./install.sh
 ```
-`install.sh` (idempotent) : vérifie docker/compose/arch → crée le `.env` de prod s'il manque (mode 600, `APP_KEY` générée, `APP_DEBUG=false`, logs sur stderr) → identifiants Reverb aléatoires si absents, `BROADCAST_CONNECTION=reverb` → build de l'image sur le Pi → `migrate --force` → `up -d` + attente du healthcheck `/up` → `occ:user` si aucun compte → suppression des anciennes images OCC.
+`install.sh` (idempotent) : vérifie docker/compose/arch → crée le `.env` de prod s'il manque (mode 600, `APP_KEY` générée, `APP_DEBUG=false`, logs sur stderr) → identifiants Reverb et jeton `OCC_AGENT_TOKEN` (host-agent) aléatoires si absents, `BROADCAST_CONNECTION=reverb` → build de l'image sur le Pi → `migrate --force` → `up -d` + attente du healthcheck `/up` → `occ:user` si aucun compte → suppression des anciennes images OCC.
 
 Le `.env` de prod est le `.env` racine (monté en lecture seule dans le conteneur) ; après modification : `./install.sh` (les caches Laravel sont reconstruits à chaque démarrage).
 
 ### 3. Exploitation
 | Action | Commande |
 |---|---|
-| État / logs | `docker compose -f .docker/prod/compose.yml ps` / `… logs -f app` (`reverb`, `live` : temps réel) |
+| État / logs | `docker compose -f .docker/prod/compose.yml ps` / `… logs -f app` (`reverb`, `live` : temps réel ; `host-agent` : pont hôte) |
 | Artisan | `docker compose -f .docker/prod/compose.yml exec app php artisan <cmd>` |
 | Compte unique (créer / changer e-mail ou mot de passe) | `… exec app php artisan occ:user` |
 | Redémarrer / arrêter | `… restart app` / `… down` (`… restart reverb live` après modif des réglages temps réel) |
 
-Variables de prod (`.env`) : `OCC_HTTP_PORT` (port local, défaut 8080), `OCC_WS_PORT` (WebSocket Reverb sur 127.0.0.1, défaut 8081), `OCC_LIVE_INTERVAL` / `OCC_LIVE_HIDDEN_TIMEOUT` (voir §Développement), `OCC_VM_PORT` / `OCC_NODE_EXPORTER_PORT` (VictoriaMetrics 8428 / node_exporter 9100 sur 127.0.0.1, à changer s'ils sont déjà pris sur le Pi), `OCC_VM_RETENTION` (historique, défaut `1y`, ~300-600 Mo/an ; données dans le volume Docker `occ_occ-vm`), `OCC_UID` (UID de l'utilisateur hôte, écrit par `install.sh`), `APP_URL` (URL publique), `SESSION_SECURE_COOKIE=true` si HTTPS.
+Variables de prod (`.env`) : `OCC_HTTP_PORT` (port local, défaut 8080), `OCC_WS_PORT` (WebSocket Reverb sur 127.0.0.1, défaut 8081), `OCC_LIVE_INTERVAL` / `OCC_LIVE_HIDDEN_TIMEOUT` (voir §Développement), `OCC_VM_PORT` / `OCC_NODE_EXPORTER_PORT` (VictoriaMetrics 8428 / node_exporter 9100 sur 127.0.0.1, à changer s'ils sont déjà pris sur le Pi), `OCC_VM_RETENTION` (historique, défaut `1y`, ~300-600 Mo/an ; données dans le volume Docker `occ_occ-vm`), `OCC_UID` (UID de l'utilisateur hôte, écrit par `install.sh`), `OCC_AGENT_TOKEN` (jeton du host-agent, généré), `APP_URL` (URL publique), `SESSION_SECURE_COOKIE=true` si HTTPS.
+
+host-agent : conteneur **privilégié** (`pid: host`, aucun réseau) qui exécute une liste blanche de commandes dans l'hôte via `nsenter` (`vcgencmd get_throttled` / `measure_temp`, `cat` du modèle et d'`/etc/os-release`) ; seul accès : socket Unix `0600` (volume `occ_occ-agent`, propriétaire `OCC_UID`) + jeton. `vcgencmd` est fourni par Raspberry Pi OS (paquet `libraspberrypi-bin` / `raspi-utils`).
 
 Compte : pas d'inscription ; `occ:user` crée le compte unique ou change son e-mail / mot de passe (relançable, oubli de mot de passe compris).

@@ -79,8 +79,8 @@ chmod 600 .env
 [ -n "$(get_env APP_KEY)" ] || set_env APP_KEY "base64:$(head -c 32 /dev/urandom | base64)"
 set_env OCC_UID "$(id -u)"
 set_env BROADCAST_CONNECTION reverb
-# Reverb credentials: random, generated once (also replaces the dev values of .env.example).
-for key in REVERB_APP_KEY REVERB_APP_SECRET; do
+# Reverb credentials + host-agent token: random, generated once (also replaces the dev values of .env.example).
+for key in REVERB_APP_KEY REVERB_APP_SECRET OCC_AGENT_TOKEN; do
     case "$(get_env $key)" in '' | occ-dev-*) set_env "$key" "$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')" ;; esac
 done
 [ -n "$(get_env REVERB_APP_ID)" ] || set_env REVERB_APP_ID occ
