@@ -14,3 +14,11 @@
 [x-cloak] {
     display: none !important;
 }
+
+/* Native controls / scrollbars follow the active theme. */
+:root {
+    color-scheme: light;
+}
+.dark {
+    color-scheme: dark;
+}
