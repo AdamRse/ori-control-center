@@ -49,27 +49,51 @@
             </div>
         </x-card>
 
-        {{-- System + storage --}}
-        <x-card title="Système">
-            {{-- System line: uptime, load, memory --}}
-            <dl class="space-y-1 text-sm">
-                <div class="flex justify-between gap-2"><dt class="opacity-70">En ligne depuis</dt><dd data-system="uptime" class="font-medium tabular-nums">{{ $system['uptime'] }}</dd></div>
-                <div class="flex justify-between gap-2"><dt class="opacity-70">Charge 1 / 5 / 15 min</dt><dd data-system="load" class="font-medium tabular-nums">{{ $system['load'] }}</dd></div>
-                <div class="flex justify-between gap-2"><dt class="opacity-70">Mémoire totale</dt><dd data-system="memory" class="font-medium tabular-nums">{{ $system['memory'] }}</dd></div>
-            </dl>
+        {{-- Right column: system/storage + Raspberry Pi --}}
+        <div class="space-y-4">
+            {{-- System + storage --}}
+            <x-card title="Système">
+                {{-- System line: uptime, load, memory --}}
+                <dl class="space-y-1 text-sm">
+                    <div class="flex justify-between gap-2"><dt class="opacity-70">En ligne depuis</dt><dd data-system="uptime" class="font-medium tabular-nums">{{ $system['uptime'] }}</dd></div>
+                    <div class="flex justify-between gap-2"><dt class="opacity-70">Charge 1 / 5 / 15 min</dt><dd data-system="load" class="font-medium tabular-nums">{{ $system['load'] }}</dd></div>
+                    <div class="flex justify-between gap-2"><dt class="opacity-70">Mémoire totale</dt><dd data-system="memory" class="font-medium tabular-nums">{{ $system['memory'] }}</dd></div>
+                </dl>
 
-            {{-- Storage: one bar per mountpoint --}}
-            <h3 class="mt-6 mb-3 font-semibold">Stockage</h3>
-            <ul class="space-y-3">
-                @forelse ($disks as $disk)
-                    <li data-mount="{{ $disk['mount'] }}" data-level="{{ $disk['level'] }}" class="group">
-                        <div class="mb-1 flex justify-between gap-2 text-sm"><span class="truncate font-mono">{{ $disk['mount'] }}</span><b data-value class="tabular-nums group-data-[level=warn]:text-amber-500 group-data-[level=crit]:text-rose-500">{{ $disk['value'] }}</b></div>
-                        <div class="h-2 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10"><div data-bar class="h-full rounded-full bg-emerald-500 group-data-[level=warn]:bg-amber-500 group-data-[level=crit]:bg-rose-500" style="width: {{ $disk['percent'] }}%"></div></div>
-                    </li>
-                @empty
-                    <li class="text-sm text-slate-500 dark:text-slate-400">Aucune donnée.</li>
-                @endforelse
-            </ul>
-        </x-card>
+                {{-- Storage: one bar per mountpoint --}}
+                <h3 class="mt-6 mb-3 font-semibold">Stockage</h3>
+                <ul class="space-y-3">
+                    @forelse ($disks as $disk)
+                        <li data-mount="{{ $disk['mount'] }}" data-level="{{ $disk['level'] }}" class="group">
+                            <div class="mb-1 flex justify-between gap-2 text-sm"><span class="truncate font-mono">{{ $disk['mount'] }}</span><b data-value class="tabular-nums group-data-[level=warn]:text-amber-500 group-data-[level=crit]:text-rose-500">{{ $disk['value'] }}</b></div>
+                            <div class="h-2 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10"><div data-bar class="h-full rounded-full bg-emerald-500 group-data-[level=warn]:bg-amber-500 group-data-[level=crit]:bg-rose-500" style="width: {{ $disk['percent'] }}%"></div></div>
+                        </li>
+                    @empty
+                        <li class="text-sm text-slate-500 dark:text-slate-400">Aucune donnée.</li>
+                    @endforelse
+                </ul>
+            </x-card>
+
+            {{-- Raspberry Pi: host info + firmware power state (host-agent); status updated live --}}
+            <x-card title="Raspberry Pi">
+                <dl class="space-y-1 text-sm">
+                    <div class="flex justify-between gap-2"><dt class="opacity-70">Modèle</dt><dd class="text-right font-medium">{{ $pi['model'] }}</dd></div>
+                    <div class="flex justify-between gap-2"><dt class="opacity-70">Système</dt><dd class="text-right font-medium">{{ $pi['os'] }}</dd></div>
+                    <div class="flex justify-between gap-2"><dt class="opacity-70">Noyau</dt><dd class="text-right font-mono text-xs leading-5">{{ $pi['kernel'] }}</dd></div>
+                    <div class="flex justify-between gap-2"><dt class="opacity-70">Temp. SoC (firmware)</dt><dd data-pi="temp" class="font-medium tabular-nums">{{ $pi['temp'] }}</dd></div>
+                </dl>
+
+                {{-- Power state: badge (level ok/warn/crit/neutral) + current / since-boot flags --}}
+                <div data-pi-power data-level="{{ $pi['power']['level'] }}" class="group mt-4 space-y-2 text-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="opacity-70">Alimentation</span>
+                        <span data-pi="label" class="inline-flex items-center rounded-full bg-slate-500/15 px-2 py-0.5 text-xs font-medium text-slate-700 group-data-[level=ok]:bg-emerald-500/15 group-data-[level=ok]:text-emerald-700 group-data-[level=warn]:bg-amber-500/15 group-data-[level=warn]:text-amber-700 group-data-[level=crit]:bg-rose-500/15 group-data-[level=crit]:text-rose-700 dark:text-slate-300 dark:group-data-[level=ok]:text-emerald-300 dark:group-data-[level=warn]:text-amber-300 dark:group-data-[level=crit]:text-rose-300">{{ $pi['power']['label'] }}</span>
+                    </div>
+                    <p data-pi-row="now" @if ($pi['power']['now'] === '') hidden @endif class="text-rose-600 dark:text-rose-400">En cours : <span data-pi="now">{{ $pi['power']['now'] }}</span></p>
+                    <p data-pi-row="past" @if ($pi['power']['past'] === '') hidden @endif class="text-amber-700 dark:text-amber-300">Depuis le démarrage : <span data-pi="past">{{ $pi['power']['past'] }}</span></p>
+                    <p data-pi-row="note" @if ($pi['note'] === '') hidden @endif class="text-slate-500 dark:text-slate-400"><span data-pi="note">{{ $pi['note'] }}</span></p>
+                </div>
+            </x-card>
+        </div>
     </div>
 </x-layouts.app>

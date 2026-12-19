@@ -81,7 +81,7 @@ Dépend : 06.
 Objectif : pont sécurisé vers l'hôte ; afficher throttling/sous-tension.
 - ✅ L1 Conteneur `host-agent` (script PHP autonome, image `occ/app`, ~15-25 Mo) : privilégié, `pid: host`, **sans réseau** (socket Unix dans le volume `occ-agent`), token partagé, **whitelist** de routes/commandes, timeouts, logs ; dev + prod + `install.sh`.
 - ✅ L2 Commandes : `vcgencmd get_throttled`, `measure_temp` (via `nsenter`), modèle du Pi, version OS/kernel.
-- ⬜ L3 `app/Services/Host/HostAgentClient` + `RaspberryPi` + carte « Raspberry Pi » au dashboard (décodage des bits throttling en FR), throttling dans le payload live.
+- ✅ L3 `app/Services/Host/HostAgentClient` + `RaspberryPi` + carte « Raspberry Pi » au dashboard (décodage des bits throttling en FR), throttling dans le payload live.
 - ⬜ L4 Dev sur x86 : indisponible géré proprement (agent injoignable, vcgencmd absent) ; tests ; docs.
 Plan : `.docs/plans/STEP-08.md` (PHP autonome ; socket Unix + token ; dev = réel + « indisponible » ; live via `occ:live`).
 Dépend : 07.

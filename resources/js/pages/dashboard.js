@@ -35,8 +35,8 @@ export default function dashboard(root) {
     loadSparklines();
 }
 
-// Server-formatted values of a live payload → tiles, system line, storage bars, "unavailable" banner.
-function update(root, { available, tiles, system, disks }) {
+// Server-formatted values of a live payload → tiles, system line, storage bars, Pi card, "unavailable" banner.
+function update(root, { available, tiles, system, disks, pi }) {
     root.querySelector('[data-unavailable]').hidden = available;
 
     for (const tile of tiles) {
@@ -63,6 +63,20 @@ function update(root, { available, tiles, system, disks }) {
         el.querySelector('[data-value]').textContent = disk.value;
         el.querySelector('[data-bar]').style.width = `${disk.percent}%`;
     }
+
+    if (pi) updatePi(root, pi);
+}
+
+// Raspberry Pi card: SoC temperature, power badge level/label, current / since-boot flags, note.
+function updatePi(root, { temp, power, note }) {
+    const texts = { temp, label: power.label, now: power.now, past: power.past, note };
+    for (const [key, value] of Object.entries(texts)) {
+        const el = root.querySelector(`[data-pi="${key}"]`);
+        if (el) el.textContent = value;
+    }
+
+    for (const row of root.querySelectorAll('[data-pi-row]')) row.hidden = texts[row.dataset.piRow] === '';
+    root.querySelector('[data-pi-power]').dataset.level = power.level;
 }
 
 // Adds the live point of each tile and drops points older than one hour.

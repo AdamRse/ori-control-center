@@ -70,7 +70,9 @@ class OccLiveTest extends TestCase
                 && $tiles['memory']['level'] === 'crit'
                 && $tiles['cpu_temp']['value'] === '51,2'
                 && $event->payload['disks'][0]['mount'] === '/'
-                && isset($event->payload['system']['uptime']);
+                && isset($event->payload['system']['uptime'])
+                && $event->payload['pi']['reachable'] === false
+                && $event->payload['pi']['power']['level'] === 'neutral';
         });
     }
 
