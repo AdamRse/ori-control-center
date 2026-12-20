@@ -45,8 +45,8 @@ return [
         'timeout' => 5,
         // Seconds. docker stop/restart wait up to 10 s for the process to exit.
         'action_timeout' => 25,
-        // Parallel stats requests.
-        'concurrency' => 8,
+        // Parallel stats requests (each one waits ~1-2 s on Docker, almost no CPU): one round for a typical Pi.
+        'concurrency' => 16,
         // Compose project of OCC itself: its containers are shown without actions (dev compose sets occ-dev).
         'project' => env('OCC_DOCKER_PROJECT', 'occ'),
     ],
