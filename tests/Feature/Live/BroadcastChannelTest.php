@@ -54,7 +54,7 @@ class BroadcastChannelTest extends TestCase
     {
         config(['occ.live.client_port' => '8080', 'occ.live.hidden_timeout' => 60]);
 
-        $this->signIn()->get('/docker')
+        $this->signIn()->get('/reglages')
             ->assertSee('x-data="liveStatus"', false)
             ->assertSee('<meta name="occ-live" content="'.e(json_encode(['key' => 'test-key', 'port' => '8080', 'hiddenTimeout' => 60])).'">', false);
     }

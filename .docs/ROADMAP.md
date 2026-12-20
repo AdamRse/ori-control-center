@@ -101,7 +101,7 @@ Objectif : supervision et contrôle des conteneurs de l'hôte.
 - ✅ L1 Service `docker-proxy` (lecture containers + POST start/stop/restart uniquement : config HAProxy maison, socket Unix, sans réseau), dev + prod.
 - ✅ L2 `app/Services/Docker/` : `DockerClient` (liste, stats one-shot en parallèle limité, actions) + `Docker` (formatage FR, protection OCC).
 - ⬜ L3 Page Docker : liste (nom, image, état, uptime, CPU, RAM) + actions avec confirmation ; conteneurs OCC sans actions.
-  - ⬜ L3.1 Backend + page (rendu serveur, stats et actions `fetch`).
+  - ✅ L3.1 Backend + page (rendu serveur, stats et actions `fetch`).
   - ⬜ L3.2 Live : canal `docker` via `occ:live`.
 - ⬜ L4 Tests complémentaires (`Http::fake`) ; docs.
 Plan : `.docs/plans/STEP-10.md` (HAProxy maison sur socket Unix ; live ; OCC visibles sans actions).

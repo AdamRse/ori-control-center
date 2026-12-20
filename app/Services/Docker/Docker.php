@@ -111,6 +111,7 @@ class Docker
             'name' => ltrim((string) ($c['Names'][0] ?? substr((string) ($c['Id'] ?? ''), 0, 12)), '/'),
             'image' => str_starts_with($image, 'sha256:') ? substr($image, 7, 12) : $image,
             'project' => (string) ($labels['com.docker.compose.project'] ?? ''),
+            'running' => $state === 'running',
             'level' => $level,
             'state' => $label,
             'status' => $status,
