@@ -38,6 +38,19 @@ return [
         'timeout' => 5,
     ],
 
+    // Docker API through docker-proxy (.docker/docker-proxy/haproxy.cfg), reached through its Unix socket (shared volume).
+    'docker' => [
+        'socket' => env('OCC_DOCKER_SOCKET', '/run/occ-docker/docker.sock'),
+        // Seconds. Lists/stats (stats take ~1 s: Docker samples the CPU twice).
+        'timeout' => 5,
+        // Seconds. docker stop/restart wait up to 10 s for the process to exit.
+        'action_timeout' => 25,
+        // Parallel stats requests.
+        'concurrency' => 8,
+        // Compose project of OCC itself: its containers are shown without actions (dev compose sets occ-dev).
+        'project' => env('OCC_DOCKER_PROJECT', 'occ'),
+    ],
+
     // systemd units shown on the Services page (start/stop/restart). Also enforced by the host-agent (same env).
     'systemd_units' => array_values(array_filter(array_map('trim', explode(',', (string) env('OCC_SYSTEMD_UNITS', ''))))),
 
