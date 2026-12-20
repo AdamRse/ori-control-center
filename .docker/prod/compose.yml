@@ -22,6 +22,7 @@ services:
         volumes:
             - '../../.env:/app/.env:ro'
             - 'occ-agent:/run/occ-agent'
+            - 'occ-docker:/run/occ-docker'
         healthcheck:
             test: ['CMD-SHELL', 'wget -q -O /dev/null "http://127.0.0.1:$${OCC_HTTP_PORT}/up" || exit 1']
             interval: 30s
@@ -71,6 +72,7 @@ services:
         volumes:
             - '../../.env:/app/.env:ro'
             - 'occ-agent:/run/occ-agent'
+            - 'occ-docker:/run/occ-docker'
         depends_on:
             - reverb
             - victoriametrics
@@ -102,6 +104,26 @@ services:
         restart: unless-stopped
         logging: *logging
         mem_limit: 48m
+
+    # Docker API filter (.docker/docker-proxy/haproxy.cfg: list, stats, start/stop/restart only). No network: Unix socket
+    # in the occ-docker volume (owned by OCC_UID, mode 0600). CHOWN/FOWNER: chown of that socket.
+    docker-proxy:
+        image: tecnativa/docker-socket-proxy:v0.5.0
+        entrypoint: ['haproxy', '-db', '-f', '/usr/local/etc/haproxy/occ.cfg']
+        network_mode: none
+        environment:
+            OCC_DOCKER_SOCKET_UID: '${OCC_UID:-1000}'
+        volumes:
+            - '/var/run/docker.sock:/var/run/docker.sock:ro'
+            - 'occ-docker:/run/occ-docker'
+            - '../docker-proxy/haproxy.cfg:/usr/local/etc/haproxy/occ.cfg:ro'
+        read_only: true
+        cap_drop: [ALL]
+        cap_add: [CHOWN, FOWNER]
+        security_opt: ['no-new-privileges:true']
+        restart: unless-stopped
+        logging: *logging
+        mem_limit: 32m
 
     # Time series store. Scrapes node-exporter itself (-promscrape.config), no extra agent.
     victoriametrics:
@@ -167,3 +189,4 @@ services:
 volumes:
     occ-vm:
     occ-agent:
+    occ-docker:

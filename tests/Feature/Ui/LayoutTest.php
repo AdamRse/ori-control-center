@@ -64,6 +64,6 @@ class LayoutTest extends TestCase
 
     public function test_menu_pages_show_an_empty_state(): void
     {
-        $this->get('/docker')->assertSee('arrivent prochainement');
+        $this->get('/alertes')->assertSee('prochainement');
     }
 }

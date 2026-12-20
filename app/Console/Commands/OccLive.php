@@ -2,8 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Events\DockerUpdated;
 use App\Events\MetricsUpdated;
 use App\Events\ServicesUpdated;
+use App\Services\Docker\Docker;
 use App\Services\Host\Systemd;
 use App\Services\Live\ReverbChannels;
 use App\Services\Metrics\Dashboard;
@@ -15,7 +17,7 @@ use Throwable;
 
 /**
  * Live loop (dedicated "live" container): every occ.live.interval seconds, for each live channel (dashboard metrics,
- * systemd units) with a subscriber, reads the current values and broadcasts them.
+ * systemd units, Docker containers) with a subscriber, reads the current values and broadcasts them.
  * Nobody watching → one local Reverb request per channel and tick.
  */
 class OccLive extends Command
@@ -32,7 +34,7 @@ class OccLive extends Command
     /** @var array<string, bool> Failing sources: only state changes are logged, not every tick. */
     private array $failing = [];
 
-    public function handle(Dashboard $dashboard, Systemd $systemd, ReverbChannels $channels): int
+    public function handle(Dashboard $dashboard, Systemd $systemd, Docker $docker, ReverbChannels $channels): int
     {
         $interval = (float) config('occ.live.interval');
         // Constants only exist with pcntl: resolved lazily by trap() when signals are available.
@@ -42,6 +44,7 @@ class OccLive extends Command
             $started = microtime(true);
             $this->tickMetrics($dashboard, $channels);
             $this->tickServices($systemd, $channels);
+            $this->tickDocker($docker, $channels);
 
             if ($this->option('once')) {
                 break;
@@ -88,6 +91,22 @@ class OccLive extends Command
 
         $this->attempt('broadcast', function () use ($payload) {
             event(new ServicesUpdated($payload));
+
+            return true;
+        });
+    }
+
+    /** ~2 s (stats sampled by Docker, in parallel). Proxy failures: shown on the page (payload reachable = false). */
+    private function tickDocker(Docker $docker, ReverbChannels $channels): void
+    {
+        if (! $this->attempt('Reverb', fn () => $channels->occupied('private-'.DockerUpdated::CHANNEL))) {
+            return;
+        }
+
+        $payload = $docker->containers();
+
+        $this->attempt('broadcast', function () use ($payload) {
+            event(new DockerUpdated($payload));
 
             return true;
         });

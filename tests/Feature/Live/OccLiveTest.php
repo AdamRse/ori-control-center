@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Live;
 
+use App\Events\DockerUpdated;
 use App\Events\MetricsUpdated;
 use App\Events\ServicesUpdated;
 use App\Services\Live\ReverbChannels;
@@ -19,16 +20,18 @@ class OccLiveTest extends TestCase
         parent::setUp();
 
         config(['occ.metrics.url' => 'http://vm.test:8428']);
-        Event::fake([MetricsUpdated::class, ServicesUpdated::class]);
+        Event::fake([MetricsUpdated::class, ServicesUpdated::class, DockerUpdated::class]);
     }
 
-    private function channelOccupied(bool|RuntimeException $state, bool $services = false): void
+    private function channelOccupied(bool|RuntimeException $state, bool $services = false, bool $docker = false): void
     {
-        $this->mock(ReverbChannels::class, function ($mock) use ($state, $services) {
+        $this->mock(ReverbChannels::class, function ($mock) use ($state, $services, $docker) {
             $expectation = $mock->shouldReceive('occupied')->with('private-metrics');
             $state instanceof RuntimeException ? $expectation->andThrow($state) : $expectation->andReturn($state);
             $expectation = $mock->shouldReceive('occupied')->with('private-services');
             $state instanceof RuntimeException ? $expectation->andThrow($state) : $expectation->andReturn($services);
+            $expectation = $mock->shouldReceive('occupied')->with('private-docker');
+            $state instanceof RuntimeException ? $expectation->andThrow($state) : $expectation->andReturn($docker);
         });
     }
 
@@ -54,6 +57,23 @@ class OccLiveTest extends TestCase
         Http::assertNothingSent();
         Event::assertNotDispatched(MetricsUpdated::class);
         Event::assertNotDispatched(ServicesUpdated::class);
+        Event::assertNotDispatched(DockerUpdated::class);
+    }
+
+    public function test_containers_are_broadcast_alone_when_only_their_channel_is_occupied(): void
+    {
+        Http::fake([
+            'docker/containers/json*' => Http::response([['Id' => 'abc', 'Names' => ['/web'], 'State' => 'exited', 'Status' => 'Exited (0) 2 days ago']]),
+        ]);
+        $this->channelOccupied(false, docker: true);
+
+        $this->artisan('occ:live', ['--once' => true])->assertSuccessful();
+
+        Event::assertNotDispatched(MetricsUpdated::class);
+        Event::assertNotDispatched(ServicesUpdated::class);
+        Event::assertDispatched(DockerUpdated::class, fn (DockerUpdated $event) => $event->payload['reachable'] === true
+            && $event->payload['containers'][0]['name'] === 'web');
+        Http::assertSentCount(1);
     }
 
     public function test_services_are_broadcast_alone_when_only_their_channel_is_occupied(): void
@@ -132,5 +152,9 @@ class OccLiveTest extends TestCase
         $event = new ServicesUpdated(['units' => []]);
         $this->assertEquals([new PrivateChannel('services')], $event->broadcastOn());
         $this->assertSame('services.updated', $event->broadcastAs());
+
+        $event = new DockerUpdated(['containers' => []]);
+        $this->assertEquals([new PrivateChannel('docker')], $event->broadcastOn());
+        $this->assertSame('docker.updated', $event->broadcastAs());
     }
 }

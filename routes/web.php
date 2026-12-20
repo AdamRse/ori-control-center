@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DesignController;
+use App\Http\Controllers\DockerController;
 use App\Http\Controllers\MetricController;
 use App\Http\Controllers\PowerController;
 use App\Http\Controllers\ServiceController;
@@ -34,7 +35,12 @@ Route::middleware('auth')->group(function () {
         Route::get('{metric}', 'range')->name('range');
     });
 
-    Route::view('/docker', 'pages.docker')->name('docker');
+    // Docker page: host containers through docker-proxy.
+    Route::controller(DockerController::class)->prefix('docker')->group(function () {
+        Route::get('/', 'index')->name('docker');
+        Route::get('containers', 'containers')->name('docker.containers');
+        Route::post('{container}/{action}', 'action')->name('docker.action');
+    });
     // Services page: whitelisted systemd units (host-agent).
     Route::controller(ServiceController::class)->prefix('services')->group(function () {
         Route::get('/', 'index')->name('services');

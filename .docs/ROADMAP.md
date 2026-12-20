@@ -96,12 +96,15 @@ Objectif : statut et actions sur services whitelistés ; reboot/arrêt.
 Plan : `.docs/plans/STEP-09.md` (état + détails ; modale + case ; live ; whitelist demandée par install.sh).
 Dépend : 08.
 
-## ⬜ STEP-10 — Conteneurs Docker
+## ✅ STEP-10 — Conteneurs Docker
 Objectif : supervision et contrôle des conteneurs de l'hôte.
-- ⬜ L1 Service `docker-proxy` (lecture containers + POST start/stop/restart uniquement), réseau interne, dev + prod.
-- ⬜ L2 `app/Services/Docker/DockerClient` : liste, état, stats one-shot (cache, appels parallèles limités).
-- ⬜ L3 Page Docker : tableau (nom, image, état, uptime, CPU, RAM) + actions avec confirmation ; protection contre l'arrêt des conteneurs OCC.
-- ⬜ L4 Tests (`Http::fake`).
+- ✅ L1 Service `docker-proxy` (lecture containers + POST start/stop/restart uniquement : config HAProxy maison, socket Unix, sans réseau), dev + prod.
+- ✅ L2 `app/Services/Docker/` : `DockerClient` (liste, stats one-shot en parallèle limité, actions) + `Docker` (formatage FR, protection OCC).
+- ✅ L3 Page Docker : liste (nom, image, état, uptime, CPU, RAM) + actions avec confirmation ; conteneurs OCC sans actions.
+  - ✅ L3.1 Backend + page (rendu serveur, stats et actions `fetch`).
+  - ✅ L3.2 Live : canal `docker` via `occ:live`.
+- ✅ L4 Tests complémentaires (`Http::fake`, filtre du proxy) ; docs.
+Plan : `.docs/plans/STEP-10.md` (HAProxy maison sur socket Unix ; live ; OCC visibles sans actions).
 Dépend : 07.
 
 ## ⬜ STEP-11 — Alertes & notifications

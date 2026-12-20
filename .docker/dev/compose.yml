@@ -20,9 +20,12 @@ services:
             XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
             XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
             IGNITION_LOCAL_SITES_PATH: '${PWD}'
+            # Compose project of this stack: its containers are shown without actions on the Docker page.
+            OCC_DOCKER_PROJECT: occ-dev
         volumes:
             - '../..:/var/www/html'
             - 'occ-agent:/run/occ-agent'
+            - 'occ-docker:/run/occ-docker'
         networks:
             - sail
         depends_on:
@@ -80,9 +83,11 @@ services:
         environment:
             WWWUSER: '${WWWUSER}'
             LARAVEL_SAIL: 1
+            OCC_DOCKER_PROJECT: occ-dev
         volumes:
             - '../..:/var/www/html'
             - 'occ-agent:/run/occ-agent'
+            - 'occ-docker:/run/occ-docker'
         networks:
             - sail
         depends_on:
@@ -110,6 +115,24 @@ services:
             - laravel.test
         restart: unless-stopped
         mem_limit: 48m
+
+    # Same Docker API filter as prod (Unix socket owned by the sail user, no network): lists the dev machine's containers.
+    docker-proxy:
+        image: tecnativa/docker-socket-proxy:v0.5.0
+        entrypoint: ['haproxy', '-db', '-f', '/usr/local/etc/haproxy/occ.cfg']
+        network_mode: none
+        environment:
+            OCC_DOCKER_SOCKET_UID: '${WWWUSER}'
+        volumes:
+            - '/var/run/docker.sock:/var/run/docker.sock:ro'
+            - 'occ-docker:/run/occ-docker'
+            - '../docker-proxy/haproxy.cfg:/usr/local/etc/haproxy/occ.cfg:ro'
+        read_only: true
+        cap_drop: [ALL]
+        cap_add: [CHOWN, FOWNER]
+        security_opt: ['no-new-privileges:true']
+        restart: unless-stopped
+        mem_limit: 32m
 
     # Same metrics stack as prod (.docker/prod/compose.yml); measures the dev machine.
     victoriametrics:
@@ -175,4 +198,6 @@ volumes:
     occ-vm:
         driver: local
     occ-agent:
+        driver: local
+    occ-docker:
         driver: local

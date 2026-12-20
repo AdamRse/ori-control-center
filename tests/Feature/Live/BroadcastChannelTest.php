@@ -37,6 +37,13 @@ class BroadcastChannelTest extends TestCase
             ->assertOk();
     }
 
+    public function test_signed_in_user_can_subscribe_to_docker_channel(): void
+    {
+        $this->signIn()
+            ->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-docker'])
+            ->assertOk();
+    }
+
     public function test_guest_cannot_subscribe_to_metrics_channel(): void
     {
         $this->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-metrics'])
@@ -54,7 +61,7 @@ class BroadcastChannelTest extends TestCase
     {
         config(['occ.live.client_port' => '8080', 'occ.live.hidden_timeout' => 60]);
 
-        $this->signIn()->get('/docker')
+        $this->signIn()->get('/reglages')
             ->assertSee('x-data="liveStatus"', false)
             ->assertSee('<meta name="occ-live" content="'.e(json_encode(['key' => 'test-key', 'port' => '8080', 'hiddenTimeout' => 60])).'">', false);
     }
