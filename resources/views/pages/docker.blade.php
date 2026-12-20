@@ -14,7 +14,7 @@
     $columns = 'md:grid-cols-[minmax(0,1fr)_9rem_6rem_5rem_9rem_minmax(0,16rem)]';
 @endphp
 <x-layouts.app title="Docker">
-    <div x-data="dockerList({{ Js::from($component) }})" class="space-y-4">
+    <div data-module="docker" x-data="dockerList({{ Js::from($component) }})" class="space-y-4">
         {{-- Title + counters + feedback of the last action --}}
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-baseline gap-x-3">
