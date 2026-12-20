@@ -35,6 +35,8 @@ host-agent (pont privilégié vers l'hôte : infos Raspberry Pi, throttling) : s
 
 Services systemd (page Services, live) : unités listées dans `OCC_SYSTEMD_UNITS` (virgules, ex. `nginx,mysql`), lues **et contrôlées sur la machine de dev elle-même** (start/stop/restart réels). `.env` existant d'avant STEP-09 : ajouter `OCC_SYSTEMD_UNITS=…`, puis `sail up -d host-agent && sail restart live`. Le bouton d'alimentation du header (redémarrer/éteindre) agit aussi sur la machine de dev.
 
+Docker (page Docker, live) : service `docker-proxy` (filtre HAProxy `.docker/docker-proxy/haproxy.cfg`, socket Unix dans le volume `occ-docker`, aucun réseau) → liste **les conteneurs de la machine de dev** ; start/stop/restart réels, sauf sur les conteneurs du projet `occ-dev` (affichés sans actions). Après modif de `haproxy.cfg` : `sail restart docker-proxy`.
+
 Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 
 ### Commandes
@@ -50,6 +52,7 @@ Alias conseillé (`~/.bashrc`) : `alias sail='./vendor/bin/sail'`.
 | Compte unique : créer / changer e-mail ou mot de passe | `sail artisan occ:user` (réinitialiser = déconnexion de tous les appareils) |
 | Propositions de design (public) | http://localhost/designs |
 | Logs temps réel | `sail logs -f live reverb` |
+| Test du docker-proxy | `sail exec laravel.test curl -s --unix-socket /run/occ-docker/docker.sock http://docker/containers/json` (autorisé) ; `…/containers/<id>/json` → 403 |
 | Logs / test du host-agent | `sail logs -f host-agent` ; `sail exec laravel.test curl -s --unix-socket /run/occ-agent/agent.sock -H 'Authorization: Bearer occ-dev-agent-token' http://agent/status` (ou `/units`) |
 | Historique JSON d'une métrique (connecté) | http://localhost/metrics/cpu?period=24h (`1h` `6h` `24h` `7d` `30d` `1y`) |
 
@@ -83,7 +86,7 @@ Le `.env` de prod est le `.env` racine (monté en lecture seule dans le conteneu
 ### 3. Exploitation
 | Action | Commande |
 |---|---|
-| État / logs | `docker compose -f .docker/prod/compose.yml ps` / `… logs -f app` (`reverb`, `live` : temps réel ; `host-agent` : pont hôte) |
+| État / logs | `docker compose -f .docker/prod/compose.yml ps` / `… logs -f app` (`reverb`, `live` : temps réel ; `host-agent` : pont hôte ; `docker-proxy` : API Docker filtrée) |
 | Artisan | `docker compose -f .docker/prod/compose.yml exec app php artisan <cmd>` |
 | Compte unique (créer / changer e-mail ou mot de passe) | `… exec app php artisan occ:user` |
 | Redémarrer / arrêter | `… restart app` / `… down` (`… restart reverb live` après modif des réglages temps réel) |
@@ -91,5 +94,7 @@ Le `.env` de prod est le `.env` racine (monté en lecture seule dans le conteneu
 Variables de prod (`.env`) : `OCC_HTTP_PORT` (port local, défaut 8080), `OCC_WS_PORT` (WebSocket Reverb sur 127.0.0.1, défaut 8081), `OCC_LIVE_INTERVAL` / `OCC_LIVE_HIDDEN_TIMEOUT` (voir §Développement), `OCC_VM_PORT` / `OCC_NODE_EXPORTER_PORT` (VictoriaMetrics 8428 / node_exporter 9100 sur 127.0.0.1, à changer s'ils sont déjà pris sur le Pi), `OCC_VM_RETENTION` (historique, défaut `1y`, ~300-600 Mo/an ; données dans le volume Docker `occ_occ-vm`), `OCC_UID` (UID de l'utilisateur hôte, écrit par `install.sh`), `OCC_AGENT_TOKEN` (jeton du host-agent, généré), `OCC_SYSTEMD_UNITS` (services systemd de la page Services, virgules ; après modif : `docker compose -f .docker/prod/compose.yml up -d host-agent && … restart app live`), `APP_URL` (URL publique), `SESSION_SECURE_COOKIE=true` si HTTPS.
 
 host-agent : conteneur **privilégié** (`pid: host`, aucun réseau) qui exécute une liste blanche de commandes dans l'hôte via `nsenter` (`vcgencmd get_throttled` / `measure_temp`, `cat` du modèle et d'`/etc/os-release`) ; seul accès : socket Unix `0600` (volume `occ_occ-agent`, propriétaire `OCC_UID`) + jeton. `vcgencmd` est fourni par Raspberry Pi OS (paquet `libraspberrypi-bin` / `raspi-utils`). systemd : `systemctl show` et `start/stop/restart --no-block` sur les seules unités de `OCC_SYSTEMD_UNITS` (vérifiées par l'agent), `reboot` / `poweroff` (bouton du header, case de confirmation obligatoire). Ne pas y mettre `docker` (couperait OCC).
+
+docker-proxy : image `tecnativa/docker-socket-proxy` avec **notre** config HAProxy (`.docker/docker-proxy/haproxy.cfg`) : seuls la liste des conteneurs, leurs stats et `start/stop/restart` passent (pas d'`inspect`, logs, exec, création…). Accès par socket Unix `0600` (volume `occ_occ-docker`, propriétaire `OCC_UID`), conteneur sans réseau. Les conteneurs du projet compose `occ` sont affichés sans actions (refus aussi côté serveur).
 
 Compte : pas d'inscription ; `occ:user` crée le compte unique ou change son e-mail / mot de passe (relançable, oubli de mot de passe compris).

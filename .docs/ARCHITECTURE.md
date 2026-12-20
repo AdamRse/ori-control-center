@@ -20,7 +20,7 @@ Légende : ✅ en place · ⏳ prévu.
 | BDD app | MySQL | users, réglages, alertes |
 | Time series | ✅ VictoriaMetrics single-node v1.158.0 | ~20-50 Mo RAM, PromQL, compression forte |
 | Collecte | ✅ node_exporter v1.13.1 (scrapé par VM via `-promscrape.config`) | aucun PHP dans la collecte |
-| Docker | docker-socket-proxy (filtré) | OCC jamais root sur l'hôte |
+| Docker | ✅ docker-socket-proxy v0.5.0 (HAProxy) avec config maison, socket Unix, sans réseau | OCC jamais root sur l'hôte ; les variables de l'image ouvriraient create/exec |
 | Actions hôte | ✅ conteneur `host-agent` : script PHP autonome (image `occ/app`), privilégié, socket Unix + jeton, whitelist | aucune image/dépendance en plus, ~15-25 Mo, aucune surface réseau |
 | Tests | ✅ PHPUnit, SQLite `:memory:` (phpunit.xml) | rapide, ne dépend pas du conteneur MySQL |
 | Cache/session/queue | ✅ cache/session `database`, queue `sync` | pas de Redis (RAM) sauf besoin prouvé |
@@ -31,7 +31,7 @@ Légende : ✅ en place · ⏳ prévu.
 - ✅ `live` : même image, `occ:live` (boucle, voir §Flux), ~40 Mo (`mem_limit` 64m), sort d'elle-même au-delà de 48 Mo (Docker redémarre). Conteneur dédié (choix STEP-07, vs timer dans Reverb : API internes + WS bloqué pendant la requête VM) ; le scheduler (STEP-11) pourra s'y greffer.
 - ✅ `victoriametrics` : 127.0.0.1:${OCC_VM_PORT} (8428), rétention `OCC_VM_RETENTION` (1y), volume `occ-vm`, `read_only`, ~45 Mo (`mem_limit` 128m).
 - ✅ `node-exporter` : 127.0.0.1:${OCC_NODE_EXPORTER_PORT} (9100), réseau + `pid` hôte, rootfs RO, collecteurs `cpu meminfo loadavg stat netdev filesystem diskstats hwmon thermal_zone` (filtres fs/interfaces/disques virtuels), ~8 Mo (`mem_limit` 32m).
-- `docker-proxy` : expose l'API Docker filtrée (réseau interne uniquement).
+- ✅ `docker-proxy` : image `tecnativa/docker-socket-proxy:v0.5.0`, `entrypoint` = `haproxy -db -f` sur `.docker/docker-proxy/haproxy.cfg` (monté ro, **pas** les variables de l'image : `POST=1` ouvrirait create/exec). Autorisé seul : `GET /containers/json`, `GET /containers/{id}/stats`, `POST /containers/{id}/{start|stop|restart}`. `network_mode: none`, écoute `/run/occ-docker/docker.sock` (volume `occ-docker`, monté dans `app` et `live`), `0600` à `OCC_UID` ; `read_only`, `cap_drop ALL` + `CHOWN`/`FOWNER` (chown du socket), `nbthread 1`, ~12 Mo (`mem_limit` 32m).
 - ✅ `host-agent` : même image, `entrypoint` = `php /opt/occ/agent.php` (fichier monté depuis `.docker/host-agent/`, pas d'`artisan optimize`), `user: root`, `privileged`, `pid: host`, **`network_mode: none`** ; écoute `/run/occ-agent/agent.sock` (volume `occ-agent`, monté aussi dans `app` et `live`), `0600` au propriétaire `OCC_UID` ; jeton `OCC_AGENT_TOKEN` ; ~15-25 Mo (`mem_limit` 48m).
 - Tous : `mem_limit` explicite, `restart: unless-stopped`, logs avec rotation.
 
@@ -55,7 +55,7 @@ Dev ✅ : `.docker/dev/compose.yml` (Sail, projet `occ-dev`) via `SAIL_FILES` da
 - Hôte ✅ : `HostAgentClient` (HTTP/1.0 sur le socket via `CURLOPT_UNIX_SOCKET_PATH`, timeout 5 s, sans jeton = indisponible sans requête) → agent : jeton vérifié (`hash_equals`) **avant** le routage, routes en liste blanche (regex `Agent::ROUTES` : `GET /info`, `GET /status`, `GET /units`, `POST /units/{unit}/{start|stop|restart}`, `POST /power/{reboot|poweroff}`), commandes = argv fixes (`Agent::COMMANDS`) lancées sans shell via `nsenter -t 1 -m --` (binaires et fichiers **de l'hôte** ; PHP résout `/proc/1/root` vers le `/` du conteneur, d'où `cat` via nsenter), timeout 2 s, sortie ≤ 64 Ko ; 1 requête à la fois. Logs agent (stderr) : refus, échecs de commande au changement d'état.
 - Carte « Raspberry Pi » ✅ : `RaspberryPi::card()` (info modèle/OS/noyau en cache 1 h, échecs non cachés) au 1er rendu ; `status()` (throttling décodé FR + temp SoC) ajouté au payload live (`pi`) → 1 appel agent par tick, seulement si un dashboard écoute.
 - Services systemd ✅ : whitelist `OCC_SYSTEMD_UNITS` lue par l'app (`occ.systemd_units`, FormRequest) **et** par l'agent (env du conteneur, noms validés) ; `GET /units` = 1 `systemctl show --timestamp=unix` pour toutes les unités ; actions et alimentation en `systemctl --no-block` (réponse immédiate, l'état final arrive en live). `Systemd` formate (niveaux ok/warn/crit/neutral, libellés FR, `can.*` des boutons). Live : `occ:live` → `ServicesUpdated` sur le canal privé `services` si occupé (1 appel agent / tick). Gate `manage-host` sur toutes les actions hôte.
-- Actions Docker (STEP-10) : app → docker-proxy, protégées par auth + confirmation UI.
+- Docker ✅ : `DockerClient` (HTTP sur le socket du proxy, timeout 5 s, actions 25 s) → liste (`all=1`) puis stats `stream=false` des conteneurs en marche en parallèle (`Http::pool`, 16 max ; ~2 s, CPU échantillonné par Docker). Pas d'`inspect` : uptime parsé depuis `Status` (FR), santé via `Health` sinon `Status`. CPU = % de l'hôte (0-100), RAM = usage − `inactive_file`. Pas de cache (1 utilisateur, live = seul appelant périodique). 1er rendu sans stats, puis `GET /docker/containers` ; live : `occ:live` → `DockerUpdated` sur le canal privé `docker` si occupé. Conteneurs du projet compose `occ.docker.project` (`OCC_DOCKER_PROJECT`, `occ` ; `occ-dev` fixé par le compose dev) : sans actions, refus 403 serveur. Actions synchrones (stop ≤ 10 s) → réponse = état final. Gate `manage-host`.
 
 ## Budget ressources (règles)
 - Pas de process PHP permanent supplémentaire sans justification ; regrouper (ex. boucle live + scheduler).
@@ -77,7 +77,7 @@ Dev ✅ : `.docker/dev/compose.yml` (Sail, projet `occ-dev`) via `SAIL_FILES` da
 ## Dépendances approuvées
 - Composer : `laravel/reverb`, `laravel/sail` (dev), `laravel/pint` (dev) + deps du skeleton (`laravel/tinker`, dev : faker, pail, pao, mockery, collision, phpunit).
 - npm : `tailwindcss`, `alpinejs`, `uplot`, `laravel-echo`, `pusher-js` (+ outillage du skeleton : `vite`, `laravel-vite-plugin`, `@tailwindcss/vite`). Toutes en `devDependencies` (assets buildés).
-- Images : `dunglas/frankenphp`, `victoriametrics/victoria-metrics`, `prom/node-exporter`, `tecnativa/docker-socket-proxy`, MySQL (dev).
+- Images : `dunglas/frankenphp`, `victoriametrics/victoria-metrics`, `prom/node-exporter`, `tecnativa/docker-socket-proxy` (v0.5.0), MySQL (dev).
 Toute autre → demander.
 
 ## Front (✅ STEP-02)
@@ -126,4 +126,6 @@ Chaque agent complète : chemin → rôle (1 ligne).
 - `app/Services/Host/` → `HostAgentClient` (`get(path)`, erreurs → `HostAgentUnavailableException`), `RaspberryPi` (carte, `power()` décodage des bits `get_throttled`) ; config `occ.host_agent`.
 - `app/Services/Host/Systemd.php` → unités systemd (état formaté, actions, alimentation) ; `app/Http/Controllers/{Service,Power}Controller.php` + `app/Http/Requests/{UnitAction,Power}Request.php` ; `app/Events/ServicesUpdated.php`.
 - `resources/views/pages/services.blade.php` + `resources/js/components/servicesList.js` (état Alpine, actions `postJson`, modale) + `resources/js/pages/services.js` (live → `services:live`) ; `resources/js/components/powerMenu.js` (dialogue alimentation du header) ; `core/http.js` `postJson` (CSRF, `HttpError.body`).
+- `.docker/docker-proxy/haproxy.cfg` → filtre de l'API Docker (verrouillé par `tests/Unit/Docker/ProxyFilterTest.php`).
+- `app/Services/Docker/` → `DockerClient` (liste, stats parallèles, actions ; erreurs → `DockerUnavailableException`), `Docker` (formatage FR, protection OCC) ; `DockerController` + `ContainerActionRequest` ; `app/Events/DockerUpdated.php` ; `resources/views/pages/docker.blade.php` + `resources/js/components/dockerList.js` + `resources/js/pages/docker.js`.
 - `install.sh` → install/mise à jour prod (`.env` interactif, build, migrate, up, `occ:user --if-missing`, prune).
